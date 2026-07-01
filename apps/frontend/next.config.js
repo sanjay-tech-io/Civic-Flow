@@ -1,2 +1,2 @@
-﻿const nextConfig = { reactStrictMode: true, output: 'standalone' }
+﻿const nextConfig = { reactStrictMode: true }
 module.exports = nextConfig

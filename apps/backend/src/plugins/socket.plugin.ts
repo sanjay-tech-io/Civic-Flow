@@ -1,8 +1,8 @@
 ﻿import fp from 'fastify-plugin'
 import { Server } from 'socket.io'
 import { createAdapter } from '@socket.io/redis-adapter'
-import Redis from 'ioredis'
 import { prisma } from '../db/prisma'
+import { createRedisConnection } from '../utils/redisConnection'
 import type { ClientToServerEvents, ServerToClientEvents } from '../types/socket-events'
 
 type TypedServer = Server<ClientToServerEvents, ServerToClientEvents>
@@ -16,7 +16,7 @@ export default fp(async app => {
   // Redis adapter lets BullMQ worker processes (which never run a Fastify/Socket.IO
   // server of their own) publish events that this server instance then delivers to
   // connected clients - see utils/socketEmitter.ts for the worker-side emitter.
-  const pubClient = new Redis({ host: process.env.REDIS_HOST || 'localhost', port: Number(process.env.REDIS_PORT || 6379), maxRetriesPerRequest: null })
+  const pubClient = createRedisConnection()
   const subClient = pubClient.duplicate()
   io.adapter(createAdapter(pubClient, subClient))
 

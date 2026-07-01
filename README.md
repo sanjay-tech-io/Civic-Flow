@@ -4,72 +4,53 @@ AI-powered municipal civic issue reporting, accessibility monitoring, verificati
 
 ## Architecture
 
-CivicFlow AI has 8 levels: citizen reporting, AI authenticity, relevance matching, duplicate clustering, severity prediction, department routing, worker completion validation, and municipal analytics. It runs locally without Docker using PostgreSQL, Redis, Fastify, Next.js, and FastAPI.
+CivicFlow AI has 8 levels: citizen reporting, AI authenticity, relevance matching, duplicate clustering, severity prediction, department routing, worker completion validation, and municipal analytics. It runs locally without Docker using Neon (hosted Postgres), Upstash (hosted Redis), Fastify, Next.js, and FastAPI.
 
 ## Prerequisites
 
 Install manually:
 - Node.js 20+
 - Python 3.11+
-- PostgreSQL 16 from postgresql.org
-- Redis 7 from redis.io and run it with `redis-server`
+- A Neon Postgres database (no local Postgres install needed)
+- An Upstash Redis database (no local Redis install needed)
 
-## One-Time Database Setup
+## Running the app
 
-```bash
-# Create the database in psql
-psql -U postgres -c "CREATE DATABASE civicflow_db;"
-
-# Run Prisma migrations
-cd apps/backend
-npm install
-npx prisma migrate dev --name init
-npx prisma generate
-npx ts-node prisma/seed.ts
-```
-
-Required Prisma commands:
+See **[RUNNING.md](RUNNING.md)** for the full runbook: one-time Neon/Upstash setup, exact
+`npm`/`uvicorn` commands, environment variables and where each one comes from, and how to
+run the test suites. Quick version:
 
 ```bash
-cd apps/backend
-npx prisma migrate dev --name init
-npx prisma generate
-npx ts-node prisma/seed.ts
-```
+# Terminal 1 - AI service
+cd services/ai && ./venv/Scripts/uvicorn main:app --reload --port 8001
 
-## Start Services
+# Terminal 2 - Backend API
+cd apps/backend && npm run dev
 
-```bash
-# Terminal 1 - Redis if not running as a service
-redis-server
-
-# Terminal 2 - Backend
-cd apps/backend
-npm run dev
-
-# Terminal 3 - AI Service
-cd services/ai
-pip install -r requirements.txt
-uvicorn main:app --port 8001 --reload
+# Terminal 3 - Backend workers (separate process from the API - see RUNNING.md)
+cd apps/backend && npm run workers:dev
 
 # Terminal 4 - Frontend
-cd apps/frontend
-npm install
-npm run dev
+cd apps/frontend && npm run dev
 ```
+
+Schema changes against Neon are applied manually via the SQL console, never via
+`prisma migrate`/`prisma db push` against the live `DATABASE_URL` - see RUNNING.md.
 
 ## Environment Variables
 
 | Variable | Purpose |
 |---|---|
-| DB_NAME, DB_USER, DB_PASSWORD, DB_HOST, DB_PORT, DATABASE_URL | PostgreSQL connection |
-| REDIS_HOST, REDIS_PORT | Redis connection |
+| DB_NAME, DB_USER, DB_PASSWORD, DB_HOST, DB_PORT, DATABASE_URL | Neon Postgres connection |
+| REDIS_URL | Upstash Redis connection (preferred); REDIS_HOST/REDIS_PORT are a fallback for a plain local Redis install |
 | JWT_SECRET, JWT_REFRESH_SECRET, JWT_EXPIRES_IN, JWT_REFRESH_EXPIRES_IN | JWT authentication |
-| FRONTEND_PORT, BACKEND_PORT, AI_SERVICE_PORT, AI_SERVICE_URL | Local service ports |
+| FRONTEND_PORT, FRONTEND_URL, BACKEND_PORT, AI_SERVICE_PORT, AI_SERVICE_URL | Local service ports and CORS/Socket.IO origin |
 | FIREBASE_PROJECT_ID, FIREBASE_CLIENT_EMAIL, FIREBASE_CLIENT_ID, FIREBASE_PRIVATE_KEY_ID, FIREBASE_PRIVATE_KEY, FIREBASE_AUTH_URI, FIREBASE_TOKEN_URI | Firebase Admin SDK and FCM |
 | GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_CALLBACK_URL | Google OAuth2 login |
 | ORS_API_KEY, ORS_BASE_URL | OpenRouteService APIs |
 | NEXT_PUBLIC_API_URL, NEXT_PUBLIC_SOCKET_URL, NEXT_PUBLIC_ORS_API_KEY, NEXT_PUBLIC_ORS_BASE_URL | Browser-facing frontend config |
+
+See RUNNING.md for exactly where to obtain each of these.
 
 ## API Reference
 
@@ -87,12 +68,16 @@ Citizen/Officer/Worker/Admin Browser
               v
         Fastify Backend :4000
        /     |       |       \
- PostgreSQL Redis  BullMQ  Firebase FCM
+   Neon   Upstash  BullMQ  Firebase FCM
+ Postgres  Redis   Workers
               |
               v
         FastAPI AI :8001
-   CLIP + YOLO + CNN + Mask R-CNN + FAISS RAG
+   CLIP + YOLO + CNN + Mask R-CNN + FAISS RAG (+ pgvector)
 ```
+
+Note: BullMQ workers run as their own process (`npm run workers:dev`), not inside the
+Fastify backend process - see RUNNING.md.
 
 ## Team Neo
 
