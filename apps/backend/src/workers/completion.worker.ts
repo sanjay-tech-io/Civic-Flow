@@ -6,8 +6,9 @@ import { indexResolvedReport, validateCompletion } from '../utils/aiClient'
 import { recordStatusChange } from '../modules/reports/reports.service'
 import { io } from '../utils/socketEmitter'
 import { notificationQueue } from '../queues/notification.queue'
+import { logger } from '../utils/logger'
 
-function humanizeDuration(ms: number) {
+export function humanizeDuration(ms: number) {
   const hours = ms / 3_600_000
   if (hours < 1) return `${Math.max(1, Math.round(ms / 60_000))} minutes`
   if (hours < 24) return `${Math.round(hours)} hours`
@@ -17,7 +18,7 @@ function humanizeDuration(ms: number) {
 // Level 5 - AI completion validation. The worker's submission (tasks.service.ts
 // completeTask) only marks the task SUBMITTED; this is what actually decides PASS/FAIL by
 // calling services/ai's before/after diff + GPS/timestamp cross-check.
-new Worker('completion-validation', async job => {
+export async function processCompletionValidation(job: { id?: string; data: { taskId: string; workerLat: number; workerLng: number } }) {
   const { taskId, workerLat, workerLng } = job.data
   const task = await prisma.task.findUniqueOrThrow({ where: { id: taskId }, include: { report: true, department: true } })
 
@@ -36,6 +37,7 @@ new Worker('completion-validation', async job => {
     const updatedTask = await prisma.task.update({ where: { id: taskId }, data: { status: 'COMPLETED', completedAt, aiCompletionScore: result.confidence } })
     const report = await prisma.report.update({ where: { id: task.reportId }, data: { status: 'COMPLETED' } })
     await recordStatusChange(task.reportId, 'COMPLETED', `AI completion validation passed (confidence ${result.confidence})`)
+    logger.info('completion: passed', { taskId, jobId: job.id, reportId: task.reportId, confidence: result.confidence })
 
     io.to(report.userId).emit('task:completed', updatedTask as any)
     io.to(task.workerId).emit('task:completed', updatedTask as any)
@@ -62,8 +64,11 @@ new Worker('completion-validation', async job => {
     data: { status: 'FAILED', completionNotes: [task.completionNotes, `[AI] ${result.failReason}`].filter(Boolean).join('\n') }
   })
   await recordStatusChange(task.reportId, 'IN_PROGRESS', `AI completion validation failed: ${result.failReason}`)
+  logger.warn('completion: failed', { taskId, jobId: job.id, reportId: task.reportId, failReason: result.failReason })
   io.to(task.workerId).emit('task:validation-failed', { taskId, reportId: task.reportId, failReason: result.failReason || 'Evidence mismatch' })
   io.to('municipal-room').emit('dashboard:refresh')
   await notificationQueue.add('notify', { userId: task.workerId, title: 'Submission rejected', message: result.failReason || 'Issue not resolved - evidence mismatch. Please re-submit.', type: 'ESCALATION' })
   return updatedTask
-}, { connection: bullConnection() })
+}
+
+new Worker('completion-validation', processCompletionValidation as any, { connection: bullConnection() })

@@ -7,13 +7,14 @@ import { recordStatusChange } from '../modules/reports/reports.service'
 import { io } from '../utils/socketEmitter'
 import { severityQueue } from '../queues/severity.queue'
 import { notificationQueue } from '../queues/notification.queue'
+import { logger } from '../utils/logger'
 
 // Level 2, Module 3 - GPS-radius + image/semantic clustering. Deck example: enough
 // independent citizen confirmations on the same issue escalates priority even if the
 // original AI severity read was lower.
 const CRITICAL_REPORTER_THRESHOLD = 12
 
-new Worker('duplicate', async job => {
+export async function processDuplicateCheck(job: { id?: string; data: { reportId: string } }) {
   const { reportId } = job.data
   const report = await prisma.report.findUniqueOrThrow({ where: { id: reportId }, include: { media: true } })
   const mediaUrl = report.media[0]?.mediaUrl
@@ -31,10 +32,12 @@ new Worker('duplicate', async job => {
       where: { id: result.masterReportId },
       data: { reporterCount: { increment: 1 }, duplicateClusterId: result.masterReportId }
     })
+    logger.info('duplicate: merged into existing cluster', { reportId, jobId: job.id, masterReportId: master.id, reporterCount: master.reporterCount, duplicateScore })
 
     if (master.reporterCount >= CRITICAL_REPORTER_THRESHOLD && master.severity !== 'CRITICAL' && master.severity !== 'EMERGENCY') {
       await prisma.report.update({ where: { id: master.id }, data: { severity: 'CRITICAL' } })
       await recordStatusChange(master.id, master.status, `Escalated to CRITICAL after ${master.reporterCount} independent reports`)
+      logger.info('duplicate: escalated cluster to CRITICAL', { masterReportId: master.id, reporterCount: master.reporterCount })
       io.to('municipal-room').emit('dashboard:refresh')
     }
 
@@ -48,6 +51,9 @@ new Worker('duplicate', async job => {
     return
   }
 
+  logger.info('duplicate: no match, chaining to severity', { reportId, jobId: job.id, duplicateScore })
   await prisma.aiLog.upsert({ where: { reportId }, create: { reportId, duplicateScore }, update: { duplicateScore } })
   await severityQueue.add('assess-severity', { reportId }, { attempts: 3, backoff: { type: 'exponential', delay: 5000 } })
-}, { connection: bullConnection() })
+}
+
+new Worker('duplicate', processDuplicateCheck as any, { connection: bullConnection() })

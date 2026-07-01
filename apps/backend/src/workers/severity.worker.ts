@@ -6,11 +6,12 @@ import { predictSeverity, routeDepartment } from '../utils/aiClient'
 import { recordStatusChange } from '../modules/reports/reports.service'
 import { io } from '../utils/socketEmitter'
 import { notificationQueue } from '../queues/notification.queue'
+import { logger } from '../utils/logger'
 
 // Level 2, Modules 4 & 5 - severity/priority scoring + department routing. High/critical
 // issues auto-dispatch to a worker immediately; lower severities are routed to the
 // department but wait for a municipal officer to assign via PATCH /reports/:id/assign.
-new Worker('severity', async job => {
+export async function processSeverityAssessment(job: { id?: string; data: { reportId: string } }) {
   const { reportId } = job.data
   const report = await prisma.report.findUniqueOrThrow({ where: { id: reportId } })
   const aiLog = await prisma.aiLog.findUnique({ where: { reportId } })
@@ -29,6 +30,7 @@ new Worker('severity', async job => {
     }
   })
   await recordStatusChange(reportId, 'VERIFIED', severityResult.reasoning)
+  logger.info('severity: verified', { reportId, jobId: job.id, severity: severityResult.severity, priorityScore: severityResult.priorityScore, department: department?.name, autoDispatched: routeResult.autoDispatched })
   await prisma.aiLog.upsert({
     where: { reportId },
     create: { reportId, severityScore: severityResult.priorityScore, ragReasoning: severityResult.reasoning },
@@ -54,7 +56,10 @@ new Worker('severity', async job => {
       await recordStatusChange(reportId, 'IN_PROGRESS', `Auto-dispatched to worker ${worker.id} (${routeResult.reason})`)
       io.to(worker.id).emit('task:assigned', task as any)
       io.to('municipal-room').emit('dashboard:refresh')
+      logger.info('severity: auto-dispatched task', { reportId, jobId: job.id, taskId: task.id, workerId: worker.id, departmentId: department.id })
       await notificationQueue.add('notify', { userId: worker.id, title: 'New task assigned', message: `You've been assigned a ${severityResult.severity} priority ${report.issueCategory} issue.`, type: 'TASK_ASSIGNED' })
     }
   }
-}, { connection: bullConnection() })
+}
+
+new Worker('severity', processSeverityAssessment as any, { connection: bullConnection() })

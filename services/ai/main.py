@@ -1,5 +1,5 @@
 ﻿from contextlib import asynccontextmanager
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from dotenv import load_dotenv
 load_dotenv()
 @asynccontextmanager
@@ -24,4 +24,14 @@ from modules.completion_validator import router as completion_router
 from rag.index_route import router as index_router
 for router in [image_router,relevance_router,duplicate_router,severity_router,department_router,completion_router,index_router]: app.include_router(router)
 @app.get('/health')
-def health(): return {'status':'ok','models':'loaded'}
+def health(request: Request):
+    state = request.app.state
+    models_loaded = all(hasattr(state, attr) for attr in ('clip', 'yolo', 'tamper', 'mask', 'retriever'))
+    vector_store_connected = bool(getattr(getattr(state, 'retriever', None), 'store', None) and state.retriever.store._conn is not None)
+    ok = models_loaded
+    return {
+        'status': 'ok' if ok else 'degraded',
+        'modelsLoaded': models_loaded,
+        'ragEntries': state.retriever.store.index.ntotal if models_loaded else 0,
+        'pgvectorConnected': vector_store_connected
+    }

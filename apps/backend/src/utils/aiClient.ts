@@ -1,6 +1,7 @@
 import { readFile } from 'fs/promises'
 import path from 'path'
 import type { AiCompletionResult, AiDuplicateResult, AiRelevanceResult, AiRouteResult, AiSeverityResult, AiVerifyImageResult } from '../types/ai-contract'
+import { logger } from './logger'
 
 // Shared HTTP client used only by BullMQ workers (workers/*.worker.ts) to call services/ai.
 // The AI service must never be called synchronously from an HTTP request handler - report
@@ -20,21 +21,24 @@ async function loadLocalFile(mediaUrl: string): Promise<Blob> {
   return new Blob([buffer], { type: MIME_BY_EXT[path.extname(filename).toLowerCase()] || 'application/octet-stream' })
 }
 
-async function withRetry<T>(fn: () => Promise<T>): Promise<T> {
+async function withRetry<T>(endpoint: string, requestId: string | undefined, fn: () => Promise<T>): Promise<T> {
   let lastErr: unknown
   for (let attempt = 0; attempt <= RETRY_ATTEMPTS; attempt++) {
     try {
       return await fn()
     } catch (err) {
       lastErr = err
-      if (attempt < RETRY_ATTEMPTS) await new Promise(r => setTimeout(r, 500 * 2 ** attempt))
+      const willRetry = attempt < RETRY_ATTEMPTS
+      logger.warn('ai-client call failed', { endpoint, requestId, attempt, willRetry, error: err instanceof Error ? err.message : String(err) })
+      if (willRetry) await new Promise(r => setTimeout(r, 500 * 2 ** attempt))
     }
   }
+  logger.error('ai-client call exhausted retries', { endpoint, requestId })
   throw lastErr
 }
 
 async function callAi<T>(endpoint: string, init: RequestInit, requestId?: string): Promise<T> {
-  return withRetry(async () => {
+  return withRetry(endpoint, requestId, async () => {
     const controller = new AbortController()
     const timer = setTimeout(() => controller.abort(), TIMEOUT_MS)
     try {
