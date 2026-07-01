@@ -1,6 +1,54 @@
-﻿import 'dotenv/config'
+import 'dotenv/config'
 import { Worker } from 'bullmq'
 import { bullConnection } from '../plugins/bullmq.plugin'
 import { prisma } from '../db/prisma'
-async function postJson(path: string, body: any) { return fetch(`${process.env.AI_SERVICE_URL}${path}`, { method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify(body) }).then(r=>r.json()).catch(()=>({})) }
-new Worker('ai-verification', async job => { const report = await prisma.report.findUniqueOrThrow({ where:{ id: job.data.reportId }, include:{ media:true } }); const severity = await postJson('/ai/predict-severity', { issue_category: report.issueCategory, reporter_count: report.reporterCount, latitude: report.latitude, longitude: report.longitude, description: report.description }); const route = await postJson('/ai/route-department', { issue_category: report.issueCategory, severity: severity.severity || 'MEDIUM' }); const dept = await prisma.department.findFirst({ where:{ name: route.assignedDepartment || 'Road Division' } }); const worker = await prisma.user.findFirst({ where:{ role:'WORKER' } }); const updated = await prisma.report.update({ where:{ id: report.id }, data:{ status:'VERIFIED', severity: severity.severity || 'MEDIUM', departmentId: dept?.id, aiVerificationScore: 88 }, include:{ user:true } }); if (dept && worker) await prisma.task.upsert({ where:{ reportId: report.id }, create:{ reportId: report.id, workerId: worker.id, departmentId: dept.id, beforeImageUrl: report.media[0]?.mediaUrl }, update:{ workerId: worker.id, departmentId: dept.id } }); await prisma.aiLog.upsert({ where:{ reportId: report.id }, create:{ reportId: report.id, authenticityScore: 95, severityScore: severity.priorityScore || 60, ragReasoning: severity.reasoning }, update:{ authenticityScore: 95, severityScore: severity.priorityScore || 60, ragReasoning: severity.reasoning } }); return updated }, { connection: bullConnection() })
+import { checkRelevance, verifyImage } from '../utils/aiClient'
+import { recordStatusChange } from '../modules/reports/reports.service'
+import { io } from '../utils/socketEmitter'
+import { duplicateQueue } from '../queues/duplicate.queue'
+import { notificationQueue } from '../queues/notification.queue'
+
+// Level 2, Modules 1 & 2 - image authenticity + description relevance. Runs first in the
+// pipeline: reports that fail either check are rejected before any duplicate/severity work
+// is wasted on them. PASS chains into the "duplicate" queue (see duplicate.worker.ts).
+async function rejectReport(reportId: string, userId: string, reason: string) {
+  await prisma.report.update({ where: { id: reportId }, data: { status: 'REJECTED' } })
+  await recordStatusChange(reportId, 'REJECTED', reason)
+  io.to(userId).emit('report:rejected', { reportId, reason })
+  io.to('municipal-room').emit('dashboard:refresh')
+  await notificationQueue.add('notify', { userId, title: 'Report could not be verified', message: reason, type: 'ESCALATION' })
+}
+
+new Worker('ai-verification', async job => {
+  const { reportId } = job.data
+  const report = await prisma.report.findUniqueOrThrow({ where: { id: reportId }, include: { media: true } })
+  const mediaUrl = report.media[0]?.mediaUrl
+
+  if (!mediaUrl) {
+    // No photo evidence attached - can't run authenticity/relevance checks. Route it through
+    // rather than silently auto-passing or auto-rejecting a report with no evidence to judge.
+    await recordStatusChange(reportId, 'PENDING', 'No media attached - skipped automated image checks, routed for manual triage')
+    await duplicateQueue.add('duplicate-check', { reportId }, { attempts: 3, backoff: { type: 'exponential', delay: 5000 } })
+    return
+  }
+
+  const verification = await verifyImage(mediaUrl, report.latitude, report.longitude, report.createdAt.toISOString(), job.id)
+  if (verification.verdict === 'Tampered') {
+    await rejectReport(reportId, report.userId, 'Submitted image failed authenticity verification.')
+    return
+  }
+
+  const relevance = await checkRelevance(mediaUrl, report.description, job.id)
+  if (!relevance.pass) {
+    await rejectReport(reportId, report.userId, 'Submitted description does not match the photo evidence.')
+    return
+  }
+
+  await prisma.aiLog.upsert({
+    where: { reportId },
+    create: { reportId, authenticityScore: verification.confidence, clipScore: relevance.clipSimilarity },
+    update: { authenticityScore: verification.confidence, clipScore: relevance.clipSimilarity }
+  })
+
+  await duplicateQueue.add('duplicate-check', { reportId }, { attempts: 3, backoff: { type: 'exponential', delay: 5000 } })
+}, { connection: bullConnection() })

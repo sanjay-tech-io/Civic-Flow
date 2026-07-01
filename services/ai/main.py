@@ -11,7 +11,7 @@ async def lifespan(app: FastAPI):
     from rag.embeddings import EmbeddingModel
     from rag.vector_store import VectorStore
     from rag.retriever import Retriever
-    app.state.clip = ClipModel(); app.state.yolo = YoloModel(); app.state.tamper = TamperDetector(); app.state.mask = MaskRcnnChangeModel(); app.state.recent_hashes=[]; app.state.duplicate_hashes=[]
+    app.state.clip = ClipModel(); app.state.yolo = YoloModel(); app.state.tamper = TamperDetector(); app.state.mask = MaskRcnnChangeModel(); app.state.recent_hashes=[]; app.state.duplicate_entries=[]
     emb = EmbeddingModel(); app.state.retriever = Retriever(emb, VectorStore())
     yield
 app = FastAPI(title='CivicFlow AI Service', version='1.0.0', lifespan=lifespan)
@@ -21,6 +21,7 @@ from modules.duplicate_merger import router as duplicate_router
 from modules.severity_engine import router as severity_router
 from modules.department_router import router as department_router
 from modules.completion_validator import router as completion_router
-for router in [image_router,relevance_router,duplicate_router,severity_router,department_router,completion_router]: app.include_router(router)
+from rag.index_route import router as index_router
+for router in [image_router,relevance_router,duplicate_router,severity_router,department_router,completion_router,index_router]: app.include_router(router)
 @app.get('/health')
 def health(): return {'status':'ok','models':'loaded'}
