@@ -1,0 +1,7 @@
+﻿import { FastifyReply, FastifyRequest } from 'fastify'
+import { prisma } from '../../db/prisma'
+import { workerStats } from './workers.service'
+export async function list(req: FastifyRequest, reply: FastifyReply) { reply.send(await workerStats()) }
+export async function score(req: FastifyRequest, reply: FastifyReply) { const rows = await prisma.task.findMany({ where: { workerId: (req.params as any).id } }); reply.send({ total: rows.length, completed: rows.filter(t=>t.status==='COMPLETED').length, completionRate: rows.length ? rows.filter(t=>t.status==='COMPLETED').length/rows.length : 0, aiPassRate: rows.length ? rows.filter(t=>(t.aiCompletionScore||0)>=70).length/rows.length : 0 }) }
+export async function location(req: FastifyRequest, reply: FastifyReply) { const b:any=req.body; const row = await prisma.workerLocation.upsert({ where: { workerId: (req as any).user.id }, update: { latitude: Number(b.latitude), longitude: Number(b.longitude) }, create: { workerId: (req as any).user.id, latitude: Number(b.latitude), longitude: Number(b.longitude) } }); req.server.io.to('municipal-room').emit('worker:location', { workerId: row.workerId, lat: row.latitude, lng: row.longitude }); reply.send(row) }
+export async function locations(req: FastifyRequest, reply: FastifyReply) { reply.send(await prisma.workerLocation.findMany({ include: { worker: { select: { id:true,name:true,email:true } } } })) }

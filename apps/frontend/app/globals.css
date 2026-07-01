@@ -1,0 +1,4 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+:root{color-scheme:dark} body{background:#0F172A;color:#E5E7EB;font-family:var(--font-body)} .hc *{outline-color:#fff!important;border-color:#fff!important} .leaflet-container{background:#111827;color:#111827} .card{border:1px solid rgba(148,163,184,.18);background:rgba(17,24,39,.72);border-radius:8px} .btn{display:inline-flex;align-items:center;justify-content:center;gap:.5rem;border-radius:8px;padding:.65rem 1rem;font-weight:700} .btn-primary{background:#0EA5E9;color:#03121f}.input{width:100%;border-radius:8px;border:1px solid #334155;background:#020617;padding:.7rem;color:#f8fafc}.badge{border-radius:999px;padding:.2rem .55rem;font-size:.75rem;font-weight:800}

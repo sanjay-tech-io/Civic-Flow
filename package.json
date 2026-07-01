@@ -1,0 +1,15 @@
+{
+  "name": "civic",
+  "version": "1.0.0",
+  "description": "AI-powered municipal civic issue reporting, accessibility monitoring, verification, worker automation, and analytics platform by Team Neo, PSG Institute of Technology.",
+  "main": "index.js",
+  "directories": {
+    "doc": "docs"
+  },
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC"
+}

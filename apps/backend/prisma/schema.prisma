@@ -1,0 +1,213 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  CITIZEN
+  MUNICIPAL_OFFICER
+  WORKER
+  ADMIN
+  SUPER_ADMIN
+}
+
+enum ReportStatus {
+  PENDING
+  VERIFIED
+  IN_PROGRESS
+  COMPLETED
+  REJECTED
+  DUPLICATE
+}
+
+enum Severity {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+  EMERGENCY
+}
+
+enum TaskStatus {
+  ASSIGNED
+  IN_PROGRESS
+  SUBMITTED
+  COMPLETED
+  FAILED
+}
+
+enum MediaType {
+  IMAGE
+  VIDEO
+}
+
+enum NotificationType {
+  REPORT_VERIFIED
+  TASK_ASSIGNED
+  TASK_COMPLETED
+  ESCALATION
+  GENERAL
+}
+
+model User {
+  id             String           @id @default(cuid())
+  email          String           @unique
+  name           String
+  phone          String?
+  passwordHash   String?
+  role           Role             @default(CITIZEN)
+  trustScore     Float            @default(0)
+  rewardPoints   Int              @default(0)
+  profileImage   String?
+  fcmToken       String?
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+  reports        Report[]
+  tasks          Task[]           @relation("WorkerTasks")
+  notifications  Notification[]
+  auditLogs      AuditLog[]
+  workerLocation WorkerLocation?
+}
+
+model Report {
+  id                  String                 @id @default(cuid())
+  userId              String
+  user                User                   @relation(fields: [userId], references: [id])
+  title               String
+  description         String
+  voiceText           String?
+  issueCategory       String
+  severity            Severity               @default(LOW)
+  status              ReportStatus           @default(PENDING)
+  latitude            Float
+  longitude           Float
+  aiVerificationScore Float?
+  duplicateClusterId  String?
+  reporterCount       Int                    @default(1)
+  departmentId        String?
+  department          Department?            @relation(fields: [departmentId], references: [id])
+  createdAt           DateTime               @default(now())
+  updatedAt           DateTime               @updatedAt
+  media               ReportMedia[]
+  task                Task?
+  aiLog               AiLog?
+  statusHistory       ReportStatusHistory[]
+
+  @@index([issueCategory])
+  @@index([latitude, longitude])
+  @@index([status, severity])
+  @@index([departmentId])
+}
+
+model ReportMedia {
+  id           String    @id @default(cuid())
+  reportId     String
+  report       Report    @relation(fields: [reportId], references: [id])
+  mediaType    MediaType
+  mediaUrl     String
+  thumbnailUrl String?
+  createdAt    DateTime  @default(now())
+
+  @@index([reportId])
+}
+
+model ReportStatusHistory {
+  id        String       @id @default(cuid())
+  reportId  String
+  report    Report       @relation(fields: [reportId], references: [id])
+  status    ReportStatus
+  note      String?
+  changedAt DateTime     @default(now())
+
+  @@index([reportId])
+}
+
+model Task {
+  id                String     @id @default(cuid())
+  reportId          String     @unique
+  report            Report     @relation(fields: [reportId], references: [id])
+  workerId          String
+  worker            User       @relation("WorkerTasks", fields: [workerId], references: [id])
+  departmentId      String
+  department        Department @relation(fields: [departmentId], references: [id])
+  status            TaskStatus @default(ASSIGNED)
+  assignedAt        DateTime   @default(now())
+  completedAt       DateTime?
+  completionNotes   String?
+  beforeImageUrl    String?
+  afterImageUrl     String?
+  aiCompletionScore Float?
+
+  @@index([workerId])
+  @@index([departmentId])
+  @@index([status])
+}
+
+model Department {
+  id            String   @id @default(cuid())
+  name          String   @unique
+  description   String?
+  priorityLevel Int      @default(1)
+  createdAt     DateTime @default(now())
+  reports       Report[]
+  tasks         Task[]
+}
+
+model Notification {
+  id        String           @id @default(cuid())
+  userId    String
+  user      User             @relation(fields: [userId], references: [id])
+  title     String
+  message   String
+  type      NotificationType
+  isRead    Boolean          @default(false)
+  createdAt DateTime         @default(now())
+
+  @@index([userId])
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id])
+  action     String
+  entityType String
+  entityId   String
+  metadata   Json?
+  timestamp  DateTime @default(now())
+
+  @@index([userId])
+}
+
+model AiLog {
+  id                String   @id @default(cuid())
+  reportId          String   @unique
+  report            Report   @relation(fields: [reportId], references: [id])
+  authenticityScore Float?
+  clipScore         Float?
+  duplicateScore    Float?
+  severityScore     Float?
+  ragReasoning      String?
+  createdAt         DateTime @default(now())
+}
+
+model Analytics {
+  id          String   @id @default(cuid())
+  metricName  String
+  metricValue Float
+  metadata    Json?
+  generatedAt DateTime @default(now())
+}
+
+model WorkerLocation {
+  id        String   @id @default(cuid())
+  workerId  String   @unique
+  worker    User     @relation(fields: [workerId], references: [id])
+  latitude  Float
+  longitude Float
+  updatedAt DateTime @updatedAt
+}
