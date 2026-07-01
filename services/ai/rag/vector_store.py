@@ -4,10 +4,13 @@ import faiss, numpy as np, os, json, uuid
 class VectorStore:
     """FAISS in-memory index for fast search, optionally backed by a pgvector table on the
     same Neon/Postgres database so resolved-report embeddings survive a service restart
-    instead of resetting to the bootstrap seed every time (see retriever.py). If DATABASE_URL
-    isn't reachable (e.g. pgvector extension not installed yet) this falls back to
-    in-memory-only mode rather than failing startup - the RAG feature degrades gracefully to
-    "bootstrap seed only" instead of crashing the whole AI service.
+    instead of resetting to the bootstrap seed every time (see retriever.py).
+
+    Deliberately never runs CREATE EXTENSION/CREATE TABLE against DATABASE_URL - per this
+    project's hard rule, schema changes against Neon must be reviewed and applied manually
+    (see the SQL block provided alongside this change). If the "ReportEmbedding" table
+    doesn't exist yet, or the database isn't reachable, this falls back to in-memory-only
+    mode rather than failing startup or auto-creating schema.
     """
     def __init__(self, dim=384):
         self.dim = dim
@@ -18,28 +21,12 @@ class VectorStore:
         if database_url:
             try:
                 import psycopg
-                self._conn = psycopg.connect(database_url, autocommit=True)
-                self._ensure_table()
+                conn = psycopg.connect(database_url, autocommit=True)
+                self._conn = conn
                 self._load_from_db()
             except Exception as e:
-                print(f'[vector_store] pgvector unavailable, falling back to in-memory only: {e}')
+                print(f'[vector_store] pgvector table not available yet (run the migration SQL to enable persistence), falling back to in-memory only: {e}')
                 self._conn = None
-
-    def _ensure_table(self):
-        with self._conn.cursor() as cur:
-            cur.execute('CREATE EXTENSION IF NOT EXISTS vector')
-            cur.execute(f'''
-                CREATE TABLE IF NOT EXISTS "ReportEmbedding" (
-                    id text PRIMARY KEY,
-                    "reportId" text,
-                    category text,
-                    severity text,
-                    department text,
-                    "resolutionTime" text,
-                    embedding vector({self.dim}),
-                    "createdAt" timestamp DEFAULT now()
-                )
-            ''')
 
     def _load_from_db(self):
         with self._conn.cursor() as cur:
