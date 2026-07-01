@@ -23,3 +23,6 @@ Thumbs.db
 
 *.tsbuildinfo
 coverage/
+
+apps/backend/uploads/*
+!apps/backend/uploads/.gitkeep
