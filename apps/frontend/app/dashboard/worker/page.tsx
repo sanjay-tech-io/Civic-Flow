@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import dynamic from 'next/dynamic'
 import { Camera, Navigation, Send } from 'lucide-react'
 import { api, uploadFile } from '@/lib/api'
+import BeforeAfterViewer from '@/components/shared/BeforeAfterViewer'
 const IssueMap = dynamic(() => import('@/components/maps/IssueMap'), { ssr: false })
 
 // Anti-fraud note: `capture="environment"` is the standard web mechanism for nudging mobile
@@ -62,12 +63,7 @@ export default function Page() {
             <h2 className="font-heading text-xl font-bold">{t.report.title}</h2>
             <p>{t.report.description}</p>
             <span className="badge bg-civic-warning text-black">{t.report.severity}</span>
-            {t.beforeImageUrl && (
-              <div>
-                <p className="text-sm text-slate-400">Citizen-submitted photo</p>
-                <img src={t.beforeImageUrl} className="max-h-48 rounded-lg object-cover" alt="Before" />
-              </div>
-            )}
+            <BeforeAfterViewer beforeUrl={t.beforeImageUrl} afterUrl={previewById[t.id]} beforeLabel="Citizen-submitted photo" afterLabel="Your live photo" />
             <IssueMap reports={[{ id: t.id, title: t.report.title, latitude: t.report.latitude, longitude: t.report.longitude, severity: t.report.severity }]} />
             <a
               className="btn border border-slate-700"
@@ -81,7 +77,6 @@ export default function Page() {
               <Camera size={18} />{previewById[t.id] ? 'Retake live photo' : 'Take live photo'}
               <input hidden type="file" accept="image/*" capture="environment" onChange={e => e.target.files?.[0] && pickAfterPhoto(t.id, e.target.files[0])} />
             </label>
-            {previewById[t.id] && <img src={previewById[t.id]} className="max-h-48 rounded-lg object-cover" alt="After (not yet submitted)" />}
             <textarea
               className="input"
               aria-label="Completion notes"
