@@ -2,13 +2,15 @@
 @tailwind components;
 @tailwind utilities;
 
-:root{color-scheme:dark}
-body{background:#0F172A;color:#E5E7EB;font-family:var(--font-body)}
-.leaflet-container{background:#111827;color:#111827}
-.card{border:1px solid rgba(148,163,184,.18);background:rgba(17,24,39,.72);border-radius:8px}
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:.5rem;border-radius:8px;padding:.65rem 1rem;font-weight:700;min-height:44px;min-width:44px}
-.btn-primary{background:#0EA5E9;color:#03121f}
-.input{width:100%;border-radius:8px;border:1px solid #334155;background:#020617;padding:.7rem;color:#f8fafc;min-height:44px}
+:root{color-scheme:light}
+body{background:#F8FAFC;color:#0F172A;font-family:var(--font-body)}
+.leaflet-container{background:#F1F5F9;color:#111827}
+.card{border:1px solid #E2E8F0;background:#FFFFFF;border-radius:10px;box-shadow:0 1px 3px rgba(15,23,42,.06)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:.5rem;border-radius:8px;padding:.75rem 1.25rem;font-weight:700;min-height:44px;min-width:44px;transition:transform .15s ease,box-shadow .15s ease}
+.btn-primary{background:#0D9488;color:#FFFFFF;box-shadow:0 2px 8px -2px rgba(13,148,136,.4)}
+.btn-primary:hover{transform:translateY(-1px)}
+.btn-pill{border-radius:999px}
+.input{width:100%;border-radius:8px;border:1px solid #CBD5E1;background:#FFFFFF;padding:.7rem;color:#0F172A;min-height:44px}
 .badge{border-radius:999px;padding:.2rem .55rem;font-size:.75rem;font-weight:800}
 
 /* Keyboard navigation - Tailwind's preflight reset removes the default browser outline, so
@@ -16,9 +18,12 @@ body{background:#0F172A;color:#E5E7EB;font-family:var(--font-body)}
    required here: shadcn primitives (Button, Input, Select, ...) ship their own
    `focus-visible:outline-none focus-visible:ring-*` utility classes, whose class+pseudo-class
    selector (specificity 0,2,0) otherwise beats this element+pseudo-class selector (0,1,1)
-   regardless of source order, silently hiding the outline on every shadcn component. */
+   regardless of source order, silently hiding the outline on every shadcn component.
+   Color is the teal brand accent, not the old sky-blue - #38BDF8 only had ~1.9:1 contrast
+   against a white background (WCAG needs 3:1 for non-text UI indicators); it worked before
+   only because the canvas used to be near-black. */
 a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, [tabindex]:focus-visible, [role]:focus-visible {
-  outline: 3px solid #38BDF8 !important;
+  outline: 3px solid #0D9488 !important;
   outline-offset: 2px !important;
 }
 
@@ -26,24 +31,38 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
    high-luminance accent, toggled via Navbar's "Toggle high contrast mode" button. */
 .hc body, .hc { background:#000!important; color:#fff!important }
 .hc .card { background:#000!important; border:2px solid #fff!important }
+/* Navbar's <nav> sets its own bg-white/border directly (not via .card), so the blanket
+   body-level override above doesn't reach it - an element's own background always wins over
+   an ancestor's, that's normal CSS box painting, not a specificity bug. Only one <nav> in the
+   app, so targeting the bare tag is safe. */
+.hc nav { background:#000!important; border-color:#fff!important }
 .hc .btn { background:#000!important; color:#fff!important; border:2px solid #fff!important }
 .hc .btn-primary { background:#FFD400!important; color:#000!important; border-color:#000!important }
 .hc .input { background:#000!important; color:#fff!important; border:2px solid #fff!important }
 .hc .badge { border:2px solid #fff!important }
-.hc a { color:#7DD3FC!important; text-decoration:underline }
+.hc .nav-pill-group { border:2px solid #fff!important; background:#000!important }
+.hc .nav-pill { color:#fff!important }
+.hc .nav-pill-active { background:#FFD400!important; color:#000!important; border:2px solid #000!important }
+/* Excludes anchors rendered as buttons (shadcn Button's `asChild` + Link, always carries the
+   base `inline-flex` class) - otherwise this blanket link-styling rule's `!important` beats the
+   button's own (non-!important) Tailwind text-color utility, turning button-styled links into
+   plain blue underlined text and hiding their intended --primary/--secondary-foreground color. */
+.hc a:not(.inline-flex) { color:#7DD3FC!important; text-decoration:underline }
 .hc a:focus-visible, .hc button:focus-visible, .hc input:focus-visible, .hc select:focus-visible, .hc textarea:focus-visible, .hc [role]:focus-visible {
   outline: 3px solid #FFD400 !important;
   outline-offset: 2px !important;
 }
 
 @layer base {
-  :root {--background:0 0% 100%;--foreground:222.2 84% 4.9%;--card:0 0% 100%;--card-foreground:222.2 84% 4.9%;--popover:0 0% 100%;--popover-foreground:222.2 84% 4.9%;--primary:222.2 47.4% 11.2%;--primary-foreground:210 40% 98%;--secondary:210 40% 96.1%;--secondary-foreground:222.2 47.4% 11.2%;--muted:210 40% 96.1%;--muted-foreground:215.4 16.3% 46.9%;--accent:210 40% 96.1%;--accent-foreground:222.2 47.4% 11.2%;--destructive:0 84.2% 60.2%;--destructive-foreground:210 40% 98%;--border:214.3 31.8% 91.4%;--input:214.3 31.8% 91.4%;--ring:222.2 84% 4.9%;--chart-1:12 76% 61%;--chart-2:173 58% 39%;--chart-3:197 37% 24%;--chart-4:43 74% 66%;--chart-5:27 87% 67%;--radius:0.5rem}
-  /* Dark theme remapped onto the civic palette (tailwind.config.ts colors.civic) instead of
-     shadcn's default slate, so shadcn primitives (Button, Input, Dialog, ...) read as the
-     same product as the pre-existing .card/.btn/.input classes. secondary/muted/accent/
-     border/input/ring keep shadcn's slate defaults - already the same navy-gray hue family
-     as civic.bg/civic.panel, so they blend in without a bespoke value for every token. */
-  .dark {--background:222 47% 11%;--foreground:210 20% 90%;--card:221 39% 11%;--card-foreground:210 20% 90%;--popover:221 39% 11%;--popover-foreground:210 20% 90%;--primary:199 89% 48%;--primary-foreground:208 82% 7%;--secondary:217.2 32.6% 17.5%;--secondary-foreground:210 40% 98%;--muted:217.2 32.6% 17.5%;--muted-foreground:215 20.2% 65.1%;--accent:217.2 32.6% 17.5%;--accent-foreground:210 40% 98%;--destructive:0 84.2% 60.2%;--destructive-foreground:210 40% 98%;--border:217.2 32.6% 17.5%;--input:217.2 32.6% 17.5%;--ring:199 89% 48%;--chart-1:220 70% 50%;--chart-2:160 60% 45%;--chart-3:30 80% 55%;--chart-4:280 65% 60%;--chart-5:340 75% 55%}}
+  /* Phase 6: product moved to a light enterprise theme (Microsoft/Zoho-style), so the old
+     `.dark {...}` override block (Phase 5's near-black + orange palette) is gone entirely -
+     nothing applies the `.dark` class to <html> anymore (see app/layout.tsx). --primary/--ring
+     point at the new civic.accent teal (tailwind.config.ts) - the ONE brand accent for shadcn
+     chrome (Button default variant, active Tabs, focus rings). civic.primary (sky blue, used by
+     StatusBadge's VERIFIED state) is a separate token system, intentionally untouched to avoid
+     colliding brand-accent with status semantics. --background matches body's off-white canvas;
+     --card stays pure white so cards read as distinct surfaces against it. */
+  :root {--background:210 40% 98%;--foreground:222.2 84% 4.9%;--card:0 0% 100%;--card-foreground:222.2 84% 4.9%;--popover:0 0% 100%;--popover-foreground:222.2 84% 4.9%;--primary:173 80% 32%;--primary-foreground:0 0% 100%;--secondary:210 40% 96.1%;--secondary-foreground:222.2 47.4% 11.2%;--muted:210 40% 96.1%;--muted-foreground:215.4 16.3% 46.9%;--accent:210 40% 96.1%;--accent-foreground:222.2 47.4% 11.2%;--destructive:0 84.2% 60.2%;--destructive-foreground:210 40% 98%;--border:214.3 31.8% 91.4%;--input:214.3 31.8% 91.4%;--ring:173 80% 32%;--chart-1:12 76% 61%;--chart-2:173 58% 39%;--chart-3:197 37% 24%;--chart-4:43 74% 66%;--chart-5:27 87% 67%;--radius:0.5rem}}
 
 @layer base {
   * {

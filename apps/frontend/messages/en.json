@@ -42,6 +42,8 @@
       "fix": "Fix",
       "validate": "Validate"
     },
+    "stepFailed": "This report did not pass AI verification and was not routed further.",
+    "stepMerged": "This report matched an existing issue and was merged into it.",
     "features": {
       "aiVerification": "AI Verification",
       "realtimeTracking": "Real-time Tracking",

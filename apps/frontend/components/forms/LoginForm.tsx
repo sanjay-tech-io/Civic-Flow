@@ -64,8 +64,8 @@ export default function LoginForm() {
         <Button type="submit" disabled={form.formState.isSubmitting}>
           {form.formState.isSubmitting ? t('signingIn') : t('signIn')}
         </Button>
-        <p className="text-center text-sm text-slate-400">
-          {t('noAccount')} <Link href="/register" className="text-civic-primary underline">{t('registerLink')}</Link>
+        <p className="text-center text-sm text-slate-500">
+          {t('noAccount')} <Link href="/register" className="text-civic-accent underline">{t('registerLink')}</Link>
         </p>
       </form>
     </Form>

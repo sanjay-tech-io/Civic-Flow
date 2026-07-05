@@ -13,9 +13,10 @@ const config: Config = { darkMode: 'class', content: ['./app/**/*.{ts,tsx}','./c
 		},
 		colors: {
 			civic: {
-				bg: '#0F172A',
-				panel: '#111827',
+				bg: '#F8FAFC',
+				panel: '#FFFFFF',
 				primary: '#0EA5E9',
+				accent: '#0D9488',
 				success: '#22C55E',
 				warning: '#F59E0B',
 				critical: '#EF4444',

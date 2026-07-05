@@ -27,12 +27,35 @@ export default function Navbar() {
     router.replace(pathname, { locale })
   }
 
+  const navLinks: { href: string; label: string }[] = []
+  if (user?.role === 'CITIZEN') navLinks.push({ href: '/report', label: t('report') })
+  if (user) navLinks.push({ href: DASHBOARD_PATH_BY_ROLE[user.role] || '/dashboard/citizen', label: user.role === 'WORKER' ? t('tasks') : t('dashboard') })
+  if (user?.role === 'ADMIN' || user?.role === 'SUPER_ADMIN') navLinks.push({ href: '/dashboard/admin', label: t('admin') })
+
   return (
-    <nav className="sticky top-0 z-40 border-b border-slate-800 bg-slate-950/85 backdrop-blur">
-      <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-4 py-3">
-        <Link href="/" className="flex items-center gap-2 font-heading text-lg font-black">
-          <Shield className="text-civic-primary" />{t('brand')}
+    <nav className="sticky top-0 z-40 border-b border-slate-200 bg-white/85 backdrop-blur">
+      <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3">
+        <Link href="/" className="flex items-center gap-2 font-heading text-lg font-black text-slate-900">
+          <Shield className="text-civic-accent" />{t('brand')}
         </Link>
+
+        {navLinks.length > 0 && (
+          <div className="nav-pill-group flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 p-1" role="group">
+            {navLinks.map(link => {
+              const active = pathname === link.href
+              return (
+                <Link
+                  key={link.href}
+                  href={link.href}
+                  className={`nav-pill rounded-full px-4 py-1.5 text-sm font-bold transition-colors ${active ? 'nav-pill-active border border-civic-accent/60 bg-civic-accent/15 text-civic-accent' : 'text-slate-600 hover:text-slate-900'}`}
+                >
+                  {link.label}
+                </Link>
+              )
+            })}
+          </div>
+        )}
+
         <div className="flex flex-wrap items-center gap-2 text-sm">
           {pendingCount > 0 && (
             <span className="badge bg-civic-warning text-black" role="status" title="Reports saved offline, pending sync">
@@ -40,31 +63,21 @@ export default function Navbar() {
             </span>
           )}
 
-          {user?.role === 'CITIZEN' && <Link href="/report" className="btn border border-slate-700">{t('report')}</Link>}
-          {user && (
-            <Link href={DASHBOARD_PATH_BY_ROLE[user.role] || '/dashboard/citizen'} className="btn border border-slate-700">
-              {user.role === 'WORKER' ? t('tasks') : t('dashboard')}
-            </Link>
-          )}
-          {(user?.role === 'ADMIN' || user?.role === 'SUPER_ADMIN') && (
-            <Link href="/dashboard/admin" className="btn border border-slate-700">{t('admin')}</Link>
-          )}
-
-          <div className="flex items-center gap-1" role="group" aria-label={t('language')}>
-            <button className="btn border border-slate-700 px-2" onClick={() => switchLocale('en')} aria-label="English">EN</button>
-            <button className="btn border border-slate-700 px-2" onClick={() => switchLocale('ta')} aria-label="தமிழ்">TA</button>
+          <div className="flex items-center gap-1 rounded-full border border-slate-200 p-1" role="group" aria-label={t('language')}>
+            <button className="min-h-9 min-w-9 rounded-full px-2 text-xs font-bold text-slate-600 hover:text-slate-900" onClick={() => switchLocale('en')} aria-label="English">EN</button>
+            <button className="min-h-9 min-w-9 rounded-full px-2 text-xs font-bold text-slate-600 hover:text-slate-900" onClick={() => switchLocale('ta')} aria-label="தமிழ்">TA</button>
           </div>
 
           {user && <NotificationBell />}
 
-          <Button variant="outline" size="icon" className="min-h-11 min-w-11" onClick={() => document.documentElement.classList.toggle('hc')} aria-label={t('toggleHighContrast')}>
+          <Button variant="outline" size="icon" onClick={() => document.documentElement.classList.toggle('hc')} aria-label={t('toggleHighContrast')}>
             <Moon size={16} />
           </Button>
 
           {user ? (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="outline" size="icon" className="min-h-11 min-w-11" aria-label={user.name}>
+                <Button variant="outline" size="icon" aria-label={user.name}>
                   <UserIcon size={16} />
                 </Button>
               </DropdownMenuTrigger>
@@ -77,7 +90,9 @@ export default function Navbar() {
               </DropdownMenuContent>
             </DropdownMenu>
           ) : (
-            <Link href="/login" className="btn btn-primary">{t('login')}</Link>
+            <Button asChild size="lg" className="h-10 px-5 text-sm">
+              <Link href="/login">{t('login')}</Link>
+            </Button>
           )}
         </div>
       </div>

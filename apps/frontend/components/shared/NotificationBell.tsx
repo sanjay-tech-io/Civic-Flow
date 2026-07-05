@@ -38,17 +38,17 @@ export default function NotificationBell() {
         </Button>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-80 p-2">
-        {items.length === 0 && <p className="p-3 text-sm text-slate-400">{t('notifications')}: none yet.</p>}
+        {items.length === 0 && <p className="p-3 text-sm text-slate-500">{t('notifications')}: none yet.</p>}
         <ul className="max-h-80 overflow-y-auto">
           {items.slice(0, 10).map(n => (
             <li key={n.id}>
               <button
                 onClick={() => !n.isRead && markRead.mutate(n.id)}
-                className="block w-full rounded-md p-2 text-left hover:bg-slate-800"
+                className="block w-full rounded-md p-2 text-left hover:bg-slate-100"
                 aria-label={n.title}
               >
                 <b className={n.isRead ? 'font-normal' : ''}>{n.title}</b>
-                <p className="text-sm text-slate-300">{n.message}</p>
+                <p className="text-sm text-slate-600">{n.message}</p>
               </button>
             </li>
           ))}

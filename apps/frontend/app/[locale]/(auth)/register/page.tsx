@@ -85,10 +85,10 @@ export default function Page() {
             <FormControl><Input type="password" autoComplete="new-password" {...field} /></FormControl>
             {strength && (
               <div className="flex items-center gap-2" aria-live="polite">
-                <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-800">
+                <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-200">
                   <div className={`h-full ${strengthColor}`} style={{ width: `${(strength.score / 5) * 100}%` }} />
                 </div>
-                <span className="text-xs text-slate-400">{strengthLabel}</span>
+                <span className="text-xs text-slate-500">{strengthLabel}</span>
               </div>
             )}
             <FormMessage />
@@ -105,8 +105,8 @@ export default function Page() {
         <Button type="submit" disabled={form.formState.isSubmitting}>
           {form.formState.isSubmitting ? t('creatingAccount') : t('createAccount')}
         </Button>
-        <p className="text-center text-sm text-slate-400">
-          {t('hasAccount')} <Link href="/login" className="text-civic-primary underline">{t('loginLink')}</Link>
+        <p className="text-center text-sm text-slate-500">
+          {t('hasAccount')} <Link href="/login" className="text-civic-accent underline">{t('loginLink')}</Link>
         </p>
       </form>
     </Form>

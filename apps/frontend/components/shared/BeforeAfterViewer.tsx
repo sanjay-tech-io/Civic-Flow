@@ -7,16 +7,16 @@ export default function BeforeAfterViewer({ beforeUrl, afterUrl, beforeLabel = '
   return (
     <div className="grid grid-cols-2 gap-2" role="group" aria-label="Before and after comparison">
       <figure className="grid gap-1">
-        <figcaption className="text-sm text-slate-400">{beforeLabel}</figcaption>
+        <figcaption className="text-sm text-slate-500">{beforeLabel}</figcaption>
         {resolvedBefore
           ? <img src={resolvedBefore} alt={beforeLabel} className="h-40 w-full rounded-lg object-cover" />
-          : <div className="flex h-40 items-center justify-center rounded-lg border border-dashed border-slate-700 text-sm text-slate-500">No image</div>}
+          : <div className="flex h-40 items-center justify-center rounded-lg border border-dashed border-slate-300 text-sm text-slate-500">No image</div>}
       </figure>
       <figure className="grid gap-1">
-        <figcaption className="text-sm text-slate-400">{afterLabel}</figcaption>
+        <figcaption className="text-sm text-slate-500">{afterLabel}</figcaption>
         {resolvedAfter
           ? <img src={resolvedAfter} alt={afterLabel} className="h-40 w-full rounded-lg object-cover" />
-          : <div className="flex h-40 items-center justify-center rounded-lg border border-dashed border-slate-700 text-sm text-slate-500">Not yet submitted</div>}
+          : <div className="flex h-40 items-center justify-center rounded-lg border border-dashed border-slate-300 text-sm text-slate-500">Not yet submitted</div>}
       </figure>
     </div>
   )

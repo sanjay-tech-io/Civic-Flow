@@ -42,7 +42,11 @@ function clearSessionAndRedirect() {
 }
 
 export async function api<T>(path: string, init: RequestInit = {}, _retried = false): Promise<T> {
-  const res = await fetch(`${API}${path}`, { ...init, headers: { 'content-type':'application/json', authorization: token() ? `Bearer ${token()}` : '', ...(init.headers||{}) }, credentials:'include' })
+  // Only set content-type: application/json when there's actually a body - Fastify's JSON
+  // body parser rejects a request that declares application/json but sends zero bytes
+  // (FST_ERR_CTP_EMPTY_JSON_BODY, 400), which every bodyless mutation (e.g. PATCH .../read)
+  // was silently hitting.
+  const res = await fetch(`${API}${path}`, { ...init, headers: { ...(init.body ? { 'content-type': 'application/json' } : {}), authorization: token() ? `Bearer ${token()}` : '', ...(init.headers||{}) }, credentials:'include' })
   if (res.status === 401 && !_retried) {
     const newToken = await refreshAccessToken()
     if (newToken) return api<T>(path, init, true)

@@ -54,12 +54,12 @@ export default function DepartmentsTab() {
                   <h3 className="font-heading font-bold">{d.name}</h3>
                   <Button variant="outline" size="sm" onClick={() => { setEditing(d); setDialogOpen(true) }}>{tc('edit')}</Button>
                 </div>
-                {d.description && <p className="text-sm text-slate-400">{d.description}</p>}
-                {m && <p className="text-sm text-slate-300">{m.reports} {t('deptMetricsReports')} · {Math.round(m.completionRate * 100)}% {t('deptMetricsCompletion')}</p>}
+                {d.description && <p className="text-sm text-slate-500">{d.description}</p>}
+                {m && <p className="text-sm text-slate-600">{m.reports} {t('deptMetricsReports')} · {Math.round(m.completionRate * 100)}% {t('deptMetricsCompletion')}</p>}
                 <div>
                   <p className="text-xs font-bold uppercase text-slate-500">{t('deptWorkersTitle')}</p>
                   {d.workers && d.workers.length > 0
-                    ? <p className="text-sm text-slate-300">{d.workers.map(w => w.name).join(', ')}</p>
+                    ? <p className="text-sm text-slate-600">{d.workers.map(w => w.name).join(', ')}</p>
                     : <p className="text-sm text-slate-500">{t('deptNoWorkers')}</p>}
                 </div>
               </li>

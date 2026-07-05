@@ -58,7 +58,7 @@ export default function Page() {
     <div className="grid gap-5">
       <h1 className="font-heading text-3xl font-black">{t('title')}</h1>
       {isLoading && <div className="grid gap-4 md:grid-cols-2"><Skeleton className="h-96 w-full" /><Skeleton className="h-96 w-full" /></div>}
-      {!isLoading && sortedTasks.length === 0 && <p className="py-8 text-center text-slate-400">{t('noTasks')}</p>}
+      {!isLoading && sortedTasks.length === 0 && <p className="py-8 text-center text-slate-500">{t('noTasks')}</p>}
       <div className="grid gap-4 md:grid-cols-2">
         {sortedTasks.map(task => <TaskCard key={task.id} task={task} t={t} />)}
       </div>
@@ -100,14 +100,14 @@ function TaskCard({ task, t }: { task: WorkerTask; t: (k: string, values?: any) 
       <p>{task.report.description}</p>
       <SeverityBadge severity={task.report.severity} />
 
-      {task.status === 'SUBMITTED' && <p role="status" className="text-civic-primary">{t('pendingVerification')}</p>}
+      {task.status === 'SUBMITTED' && <p role="status" className="text-civic-accent">{t('pendingVerification')}</p>}
       {task.status === 'COMPLETED' && <p role="status" className="text-civic-success">{t('passTitle')} — {t('passBody')}</p>}
       {task.status === 'FAILED' && <p role="alert" className="text-civic-critical">{t('failTitle')} — {t('failBody', { reason: task.completionNotes?.split('[AI]').pop()?.trim() || '' })}</p>}
 
       <BeforeAfterViewer beforeUrl={task.beforeImageUrl} afterUrl={preview} beforeLabel="Citizen-submitted photo" afterLabel="Your live photo" />
       <IssueMap reports={[{ id: task.id, title: task.report.title, latitude: task.report.latitude, longitude: task.report.longitude, severity: task.report.severity }]} />
       <a
-        className="btn border border-slate-700"
+        className="btn border border-slate-300"
         target="_blank"
         rel="noreferrer"
         href={`https://www.google.com/maps/dir/?api=1&destination=${task.report.latitude},${task.report.longitude}`}
@@ -117,7 +117,7 @@ function TaskCard({ task, t }: { task: WorkerTask; t: (k: string, values?: any) 
 
       {(task.status === 'ASSIGNED' || task.status === 'IN_PROGRESS' || task.status === 'FAILED') && (
         <>
-          <label className="btn border border-slate-700">
+          <label className="btn border border-slate-300">
             <Camera size={18} aria-hidden="true" className="mr-2" />{preview ? t('retakeLivePhoto') : (task.status === 'FAILED' ? t('resubmit') : t('takeLivePhoto'))}
             <input hidden type="file" accept="image/*" capture="environment" onChange={e => e.target.files?.[0] && pickPhoto(e.target.files[0])} />
           </label>

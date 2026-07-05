@@ -21,7 +21,14 @@ async function storeRefreshToken(userId: string, token: string) {
   await prisma.refreshToken.create({ data: { userId, tokenHash: hashToken(token), expiresAt: new Date(Date.now() + REFRESH_TOKEN_TTL_MS) } })
 }
 
-export async function registerCitizen(input: any) { const exists = await prisma.user.findUnique({ where: { email: input.email } }); if (exists) throw httpError(409, 'Email already registered'); const user = await prisma.user.create({ data: { name: input.name, email: input.email, phone: input.phone, passwordHash: await hashPassword(input.password), role: 'CITIZEN' } }); await audit(user.id, 'REGISTER', 'User', user.id); return issueTokens(user) }
+// audit() is a non-critical side effect (compliance/bookkeeping) - awaiting it here would add a
+// full extra round-trip to Neon on the auth critical path for no benefit to the caller. Fired
+// without blocking the response; .catch() only to avoid an unhandled rejection if it fails.
+function auditInBackground(userId: string, action: string, entityType: string, entityId: string) {
+  audit(userId, action, entityType, entityId).catch(err => console.error('audit write failed', err))
+}
+
+export async function registerCitizen(input: any) { const exists = await prisma.user.findUnique({ where: { email: input.email } }); if (exists) throw httpError(409, 'Email already registered'); const user = await prisma.user.create({ data: { name: input.name, email: input.email, phone: input.phone, passwordHash: await hashPassword(input.password), role: 'CITIZEN' } }); auditInBackground(user.id, 'REGISTER', 'User', user.id); return issueTokens(user) }
 
 export async function login(input: any) {
   const user = await prisma.user.findUnique({ where: { email: input.email } })
@@ -29,7 +36,7 @@ export async function login(input: any) {
   if (!user.isActive) throw httpError(403, 'Account is deactivated')
   const tokens = issueTokens(user)
   await storeRefreshToken(user.id, tokens.refreshToken)
-  await audit(user.id, 'LOGIN', 'User', user.id)
+  auditInBackground(user.id, 'LOGIN', 'User', user.id)
   return tokens
 }
 
@@ -58,9 +65,14 @@ export async function refresh(token: string) {
     throw httpError(401, 'Refresh token expired')
   }
 
-  await prisma.refreshToken.update({ where: { id: existing.id }, data: { revokedAt: new Date() } })
-  await prisma.refreshToken.deleteMany({ where: { expiresAt: { lt: new Date() } } })
-  const user = await prisma.user.findUniqueOrThrow({ where: { id: payload.id } })
+  // Revoking the old token and looking up the user are independent - run them concurrently
+  // instead of two sequential round-trips. The expired-token sweep is opportunistic, global
+  // cleanup unrelated to this specific request; it doesn't need to block the response either.
+  const [, user] = await Promise.all([
+    prisma.refreshToken.update({ where: { id: existing.id }, data: { revokedAt: new Date() } }),
+    prisma.user.findUniqueOrThrow({ where: { id: payload.id } })
+  ])
+  prisma.refreshToken.deleteMany({ where: { expiresAt: { lt: new Date() } } }).catch(err => console.error('expired refresh token sweep failed', err))
   if (!user.isActive) throw httpError(403, 'Account is deactivated')
   const tokens = issueTokens(user)
   await storeRefreshToken(user.id, tokens.refreshToken)

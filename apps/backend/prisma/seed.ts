@@ -93,7 +93,7 @@ async function seedReportsAndActivity(ctx: Awaited<ReturnType<typeof seedDepartm
   function randomCitizen() { return citizens[Math.floor(Math.random() * citizens.length)].id }
   function coords() { return { latitude: CBE_LAT + jitter(), longitude: CBE_LNG + jitter() } }
 
-  async function createReport(t: Template, status: 'PENDING' | 'VERIFIED' | 'IN_PROGRESS' | 'COMPLETED' | 'REJECTED', opts: { reporterCount?: number } = {}) {
+  async function createReport(t: Template, status: 'PENDING' | 'VERIFIED' | 'IN_PROGRESS' | 'COMPLETED' | 'REJECTED', opts: { reporterCount?: number; createdAt?: Date; updatedAt?: Date } = {}) {
     const userId = randomCitizen()
     const report = await prisma.report.create({
       data: {
@@ -101,6 +101,8 @@ async function seedReportsAndActivity(ctx: Awaited<ReturnType<typeof seedDepartm
         status, departmentId: t.department.id, userId, reporterCount: opts.reporterCount ?? 1,
         aiVerificationScore: status === 'REJECTED' ? 38 : 82 + Math.round(Math.random() * 15),
         ...coords(),
+        ...(opts.createdAt && { createdAt: opts.createdAt }),
+        ...(opts.updatedAt && { updatedAt: opts.updatedAt }),
         media: { create: [{ mediaType: 'IMAGE', mediaUrl: '/uploads/seed-placeholder.jpg' }] }
       }
     })
@@ -132,23 +134,31 @@ async function seedReportsAndActivity(ctx: Awaited<ReturnType<typeof seedDepartm
   for (let i = 0; i < 5; i++) verifiedReports.push(await createReport(templates[(i + 2) % templates.length], 'VERIFIED'))
   for (let i = 0; i < 5; i++) await createReport(templates[(i + 4) % templates.length], 'REJECTED')
 
-  // IN_PROGRESS and COMPLETED reports get a matching Task row.
+  // IN_PROGRESS and COMPLETED reports get a matching Task row. createdAt/updatedAt are backdated
+  // with a real gap between them - without this, analytics.service.ts's publicSummary() computes
+  // avgResolutionHours from (updatedAt - createdAt) on COMPLETED reports, which is always exactly
+  // 0 when both timestamps default to "now" at seed time (the bug behind the landing page's
+  // placeholder-looking "avg 0h to resolve").
   for (let i = 0; i < 5; i++) {
     const t = templates[(i + 6) % templates.length]
-    const report = await createReport(t, 'IN_PROGRESS')
+    const submittedAt = new Date(Date.now() - (2 + Math.random() * 24) * 3_600_000)
+    const report = await createReport(t, 'IN_PROGRESS', { createdAt: submittedAt, updatedAt: submittedAt })
     const worker = workers[i % workers.length]
     await prisma.task.create({ data: { reportId: report.id, workerId: worker.id, departmentId: t.department.id, status: 'IN_PROGRESS', beforeImageUrl: '/uploads/seed-placeholder.jpg' } })
     await prisma.reportStatusHistory.create({ data: { reportId: report.id, status: 'IN_PROGRESS', note: `Auto-dispatched to worker ${worker.id}` } })
   }
   for (let i = 0; i < 5; i++) {
     const t = templates[(i + 8) % templates.length]
-    const report = await createReport(t, 'COMPLETED')
+    const resolutionHours = 6 + Math.random() * 48
+    const submittedAt = new Date(Date.now() - resolutionHours * 3_600_000)
+    const resolvedAt = new Date()
+    const report = await createReport(t, 'COMPLETED', { createdAt: submittedAt, updatedAt: resolvedAt })
     const worker = workers[i % workers.length]
     await prisma.task.create({
       data: {
         reportId: report.id, workerId: worker.id, departmentId: t.department.id, status: 'COMPLETED',
         beforeImageUrl: '/uploads/seed-placeholder.jpg', afterImageUrl: '/uploads/seed-placeholder-after.jpg',
-        completedAt: new Date(), aiCompletionScore: 85 + Math.round(Math.random() * 10)
+        completedAt: resolvedAt, aiCompletionScore: 85 + Math.round(Math.random() * 10)
       }
     })
     await prisma.reportStatusHistory.create({ data: { reportId: report.id, status: 'IN_PROGRESS', note: 'Auto-dispatched to worker' } })

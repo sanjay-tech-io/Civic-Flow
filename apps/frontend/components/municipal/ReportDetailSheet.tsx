@@ -73,20 +73,20 @@ export default function ReportDetailSheet({ report, onClose, workers, department
               <StatusBadge status={report.status} />
             </div>
             <p>{report.description}</p>
-            {report.reporterCount > 1 && <p className="text-sm text-slate-400">{t('duplicateClusterInfo', { count: report.reporterCount - 1 })}</p>}
+            {report.reporterCount > 1 && <p className="text-sm text-slate-500">{t('duplicateClusterInfo', { count: report.reporterCount - 1 })}</p>}
 
             <div>
               <h3 className="font-heading font-bold">{t('aiBreakdownTitle')}</h3>
               {report.aiVerificationScore != null
-                ? <p className="text-sm text-slate-300">{Math.round(report.aiVerificationScore)}% authenticity confidence</p>
-                : <p className="text-sm text-slate-400">—</p>}
+                ? <p className="text-sm text-slate-600">{Math.round(report.aiVerificationScore)}% authenticity confidence</p>
+                : <p className="text-sm text-slate-500">—</p>}
             </div>
 
             {report.task && (report.task.beforeImageUrl || report.task.afterImageUrl) && (
               <BeforeAfterViewer beforeUrl={report.task.beforeImageUrl} afterUrl={report.task.afterImageUrl} />
             )}
 
-            <form onSubmit={form.handleSubmit(onOverride)} className="grid gap-3 border-t border-slate-800 pt-4">
+            <form onSubmit={form.handleSubmit(onOverride)} className="grid gap-3 border-t border-slate-200 pt-4">
               <h3 className="font-heading font-bold">{t('overrideTitle')}</h3>
               <Select value={form.watch('status')} onValueChange={v => form.setValue('status', v as (typeof STATUS_OPTIONS)[number])}>
                 <SelectTrigger aria-label={t('overrideStatus')}><SelectValue /></SelectTrigger>
@@ -101,7 +101,7 @@ export default function ReportDetailSheet({ report, onClose, workers, department
               <Button type="submit" disabled={override.isPending}>{t('overrideSubmit')}</Button>
             </form>
 
-            <div className="grid gap-3 border-t border-slate-800 pt-4">
+            <div className="grid gap-3 border-t border-slate-200 pt-4">
               <h3 className="font-heading font-bold">{t('assignTitle')}</h3>
               <AssignForm workers={workers} departments={departments} onAssign={onAssign} pending={assign.isPending} t={t} />
             </div>

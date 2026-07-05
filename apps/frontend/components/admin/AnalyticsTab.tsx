@@ -27,7 +27,7 @@ export default function AnalyticsTab() {
         <h3 className="font-heading font-bold">{t('analyticsTrendTitle')}</h3>
         <p className="mb-2 text-xs text-slate-500">{t('analyticsTrendNote')}</p>
         {!trends && <Skeleton className="h-64 w-full" />}
-        {trends && trendData.length === 0 && <p className="py-8 text-center text-slate-400">—</p>}
+        {trends && trendData.length === 0 && <p className="py-8 text-center text-slate-500">—</p>}
         {trendData.length > 0 && (
           <ResponsiveContainer width="100%" height={260}>
             <LineChart data={trendData}>

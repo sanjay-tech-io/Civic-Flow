@@ -19,7 +19,7 @@ export default function AuditLogTab() {
     <div className="grid gap-4">
       <h2 className="font-heading text-xl font-bold">{t('auditLogTitle')}</h2>
       {isLoading && <Skeleton className="h-64 w-full" />}
-      {!isLoading && (data?.items.length ?? 0) === 0 && <p className="py-8 text-center text-slate-400">{t('noAuditLogs')}</p>}
+      {!isLoading && (data?.items.length ?? 0) === 0 && <p className="py-8 text-center text-slate-500">{t('noAuditLogs')}</p>}
       {!isLoading && (data?.items.length ?? 0) > 0 && (
         <div className="card overflow-x-auto p-2">
           <Table>
@@ -46,7 +46,7 @@ export default function AuditLogTab() {
       )}
       {data && (
         <div className="flex items-center justify-between">
-          <span className="text-sm text-slate-400">{page + 1} / {totalPages}</span>
+          <span className="text-sm text-slate-500">{page + 1} / {totalPages}</span>
           <div className="flex gap-2">
             <Button variant="outline" size="sm" disabled={page === 0} onClick={() => setPage(p => p - 1)}>{tc('prev')}</Button>
             <Button variant="outline" size="sm" disabled={page + 1 >= totalPages} onClick={() => setPage(p => p + 1)}>{tc('next')}</Button>

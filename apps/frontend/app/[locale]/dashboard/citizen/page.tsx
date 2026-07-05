@@ -80,13 +80,13 @@ export default function Page() {
                   <TableRow key={r.id}>
                     <TableCell>
                       {r.title}
-                      {r.reporterCount > 1 && <p className="text-xs text-slate-400">{t('othersReported', { count: r.reporterCount - 1 })}</p>}
+                      {r.reporterCount > 1 && <p className="text-xs text-slate-500">{t('othersReported', { count: r.reporterCount - 1 })}</p>}
                     </TableCell>
                     <TableCell>{r.issueCategory}</TableCell>
                     <TableCell><SeverityBadge severity={r.severity} /></TableCell>
                     <TableCell><StatusBadge status={r.status} /></TableCell>
                     <TableCell>{new Date(r.createdAt).toLocaleDateString()}</TableCell>
-                    <TableCell><Link href={`/dashboard/citizen/reports/${r.id}`} className="text-civic-primary underline">{tc('viewDetails')}</Link></TableCell>
+                    <TableCell><Link href={`/dashboard/citizen/reports/${r.id}`} className="text-civic-accent underline">{tc('viewDetails')}</Link></TableCell>
                   </TableRow>
                 ))}
               </TableBody>
@@ -100,7 +100,7 @@ export default function Page() {
                     <SeverityBadge severity={r.severity} />
                     <StatusBadge status={r.status} />
                   </div>
-                  {r.reporterCount > 1 && <p className="text-xs text-slate-400">{t('othersReported', { count: r.reporterCount - 1 })}</p>}
+                  {r.reporterCount > 1 && <p className="text-xs text-slate-500">{t('othersReported', { count: r.reporterCount - 1 })}</p>}
                   <Button asChild variant="outline" size="sm">
                     <Link href={`/dashboard/citizen/reports/${r.id}`}>{tc('viewDetails')}</Link>
                   </Button>
@@ -120,7 +120,7 @@ export default function Page() {
 
       <div className="card p-4">
         <h2 className="mb-2 font-heading text-xl font-bold">{t('badgesTitle')}</h2>
-        <p className="text-slate-400">{t('badgesComingSoon')}</p>
+        <p className="text-slate-500">{t('badgesComingSoon')}</p>
       </div>
     </div>
   )

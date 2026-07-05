@@ -108,13 +108,13 @@ export default function ReportForm() {
     <div className="grid gap-4">
       <div className="flex gap-2" role="tablist" aria-label="Report steps">
         {[1, 2, 3, 4].map(n => (
-          <button key={n} role="tab" aria-selected={step === n} onClick={() => setStep(n)} className={`btn ${step === n ? 'btn-primary' : 'border border-slate-700'}`}>{t('step', { n })}</button>
+          <button key={n} role="tab" aria-selected={step === n} onClick={() => setStep(n)} className={`btn ${step === n ? 'btn-primary' : 'border border-slate-300'}`}>{t('step', { n })}</button>
         ))}
       </div>
       {step === 1 && (
         <section className="card grid gap-4 p-5">
           <h2 className="font-heading text-xl font-bold">{t('captureTitle')}</h2>
-          <label className="btn border border-slate-700">
+          <label className="btn border border-slate-300">
             <Camera size={18} aria-hidden="true" />{t('captureButton')}
             <input hidden type="file" accept="image/*,video/*" capture="environment" aria-label={t('captureButton')} onChange={e => e.target.files?.[0] && pick(e.target.files[0])} />
           </label>

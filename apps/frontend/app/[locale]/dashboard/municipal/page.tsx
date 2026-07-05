@@ -12,6 +12,7 @@ import { useDepartmentAnalytics, useDepartments } from '@/lib/queries/useDepartm
 import type { Report } from '@/lib/queries/useMyReports'
 import StatusBadge from '@/components/shared/StatusBadge'
 import SeverityBadge from '@/components/shared/SeverityBadge'
+import AnimatedNumber from '@/components/shared/AnimatedNumber'
 import ReportDetailSheet from '@/components/municipal/ReportDetailSheet'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
@@ -79,10 +80,10 @@ export default function Page() {
       <h1 className="font-heading text-3xl font-black">{t('title')}</h1>
 
       <div className="grid gap-4 md:grid-cols-4">
-        <Card><CardHeader className="pb-2"><CardTitle className="text-sm font-normal text-slate-400">{t('kpiTotal')}</CardTitle></CardHeader><CardContent className="text-3xl font-black">{analytics ? analytics.kpis.total : <Skeleton className="h-8 w-16" />}</CardContent></Card>
-        <Card><CardHeader className="pb-2"><CardTitle className="text-sm font-normal text-slate-400">{t('kpiInProgress')}</CardTitle></CardHeader><CardContent className="text-3xl font-black">{analytics ? analytics.kpis.inProgress : <Skeleton className="h-8 w-16" />}</CardContent></Card>
-        <Card><CardHeader className="pb-2"><CardTitle className="text-sm font-normal text-slate-400">{t('kpiCompletedToday')}</CardTitle></CardHeader><CardContent className="text-3xl font-black">{analytics ? analytics.kpis.completedToday : <Skeleton className="h-8 w-16" />}</CardContent></Card>
-        <Card><CardHeader className="pb-2"><CardTitle className="text-sm font-normal text-slate-400">{t('kpiCritical')}</CardTitle></CardHeader><CardContent className="text-3xl font-black text-civic-critical">{analytics ? analytics.kpis.critical : <Skeleton className="h-8 w-16" />}</CardContent></Card>
+        <Card><CardHeader className="pb-2"><CardTitle className="text-sm font-normal text-slate-500">{t('kpiTotal')}</CardTitle></CardHeader><CardContent className="text-3xl font-black">{analytics ? <AnimatedNumber value={analytics.kpis.total} /> : <Skeleton className="h-8 w-16" />}</CardContent></Card>
+        <Card><CardHeader className="pb-2"><CardTitle className="text-sm font-normal text-slate-500">{t('kpiInProgress')}</CardTitle></CardHeader><CardContent className="text-3xl font-black">{analytics ? <AnimatedNumber value={analytics.kpis.inProgress} /> : <Skeleton className="h-8 w-16" />}</CardContent></Card>
+        <Card><CardHeader className="pb-2"><CardTitle className="text-sm font-normal text-slate-500">{t('kpiCompletedToday')}</CardTitle></CardHeader><CardContent className="text-3xl font-black">{analytics ? <AnimatedNumber value={analytics.kpis.completedToday} /> : <Skeleton className="h-8 w-16" />}</CardContent></Card>
+        <Card><CardHeader className="pb-2"><CardTitle className="text-sm font-normal text-slate-500">{t('kpiCritical')}</CardTitle></CardHeader><CardContent className="text-3xl font-black text-civic-critical">{analytics ? <AnimatedNumber value={analytics.kpis.critical} /> : <Skeleton className="h-8 w-16" />}</CardContent></Card>
       </div>
 
       <Tabs defaultValue="reports">
@@ -121,7 +122,7 @@ export default function Page() {
           </div>
 
           {isLoading && <Skeleton className="h-64 w-full" />}
-          {!isLoading && (reportsPage?.items.length ?? 0) === 0 && <p className="py-8 text-center text-slate-400">{t('noReports')}</p>}
+          {!isLoading && (reportsPage?.items.length ?? 0) === 0 && <p className="py-8 text-center text-slate-500">{t('noReports')}</p>}
           {!isLoading && (reportsPage?.items.length ?? 0) > 0 && (
             <div className="card overflow-x-auto p-2">
               <Table>
@@ -139,7 +140,7 @@ export default function Page() {
                   {reportsPage!.items.map(r => (
                     <TableRow key={r.id}>
                       <TableCell>{r.user?.name || '—'}</TableCell>
-                      <TableCell>{r.title}<br /><span className="text-xs text-slate-400">{r.issueCategory}</span></TableCell>
+                      <TableCell>{r.title}<br /><span className="text-xs text-slate-500">{r.issueCategory}</span></TableCell>
                       <TableCell><SeverityBadge severity={r.severity} /></TableCell>
                       <TableCell><StatusBadge status={r.status} /></TableCell>
                       <TableCell>{r.department?.name || '—'}</TableCell>
@@ -152,7 +153,7 @@ export default function Page() {
           )}
           {reportsPage && (
             <div className="flex items-center justify-between">
-              <span className="text-sm text-slate-400">{t('pageInfo', { page: page + 1, total: totalPages })}</span>
+              <span className="text-sm text-slate-500">{t('pageInfo', { page: page + 1, total: totalPages })}</span>
               <div className="flex gap-2">
                 <Button variant="outline" size="sm" disabled={page === 0} onClick={() => setPage(p => p - 1)}>{t('prev')}</Button>
                 <Button variant="outline" size="sm" disabled={page + 1 >= totalPages} onClick={() => setPage(p => p + 1)}>{t('next')}</Button>
