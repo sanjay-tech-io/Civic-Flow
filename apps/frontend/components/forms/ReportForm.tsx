@@ -2,27 +2,40 @@
 import { useEffect, useState } from 'react'
 import imageCompression from 'browser-image-compression'
 import { Camera, MapPin, Mic, Send } from 'lucide-react'
-import { api, uploadFile } from '@/lib/api'
+import { useTranslations } from 'next-intl'
+import { toast } from 'sonner'
+import dynamic from 'next/dynamic'
 import { useGeolocation } from '@/hooks/useGeolocation'
 import { useSpeechToText } from '@/hooks/useSpeechToText'
-import { queueReport } from '@/lib/offlineQueue'
-import dynamic from 'next/dynamic'
+import { useSocket } from '@/hooks/useSocket'
+import { currentUser } from '@/lib/auth'
+import { useSubmitReport } from '@/lib/queries/useSubmitReport'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Textarea } from '@/components/ui/textarea'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 const IssueMap = dynamic(() => import('@/components/maps/IssueMap'), { ssr: false })
-const cats = ['pothole', 'broken_streetlight', 'water_leak', 'fallen_tree', 'garbage_overflow', 'exposed_wire', 'damaged_footpath', 'other']
+
+const CATEGORIES = ['pothole', 'broken_streetlight', 'water_leak', 'fallen_tree', 'garbage_overflow', 'exposed_wire', 'damaged_footpath', 'other'] as const
 
 export default function ReportForm() {
+  const t = useTranslations('Report')
+  const user = currentUser()
+  const socket = useSocket(user?.id)
+  const submitReport = useSubmitReport()
+
   const [step, setStep] = useState(1)
   const [file, setFile] = useState<File | null>(null)
   const [preview, setPreview] = useState('')
-  const [category, setCategory] = useState(cats[0])
+  const [category, setCategory] = useState<(typeof CATEGORIES)[number]>(CATEGORIES[0])
   const [description, setDescription] = useState('')
   const [title, setTitle] = useState('')
-  const [done, setDone] = useState<any>(null)
-  const [submitting, setSubmitting] = useState(false)
-  const [error, setError] = useState('')
+  const [result, setResult] = useState<{ offline: true } | { offline: false; report: any } | null>(null)
+  const [verification, setVerification] = useState<{ status: 'verifying' | 'verified' | 'rejected'; reason?: string }>({ status: 'verifying' })
   const geo = useGeolocation()
   const speech = useSpeechToText()
   const [isOnline, setIsOnline] = useState(true)
+
   useEffect(() => { if (speech.text) setDescription(speech.text) }, [speech.text])
   useEffect(() => {
     setIsOnline(navigator.onLine)
@@ -33,6 +46,19 @@ export default function ReportForm() {
     return () => { window.removeEventListener('online', goOnline); window.removeEventListener('offline', goOffline) }
   }, [])
 
+  // Once a report is submitted (not offline-queued), watch this citizen's own socket room for
+  // the AI pipeline's verdict instead of polling.
+  useEffect(() => {
+    if (!result || result.offline) return
+    const reportId = result.report.id
+    const onVerified = (payload: { reportId: string }) => { if (payload.reportId === reportId) setVerification({ status: 'verified' }) }
+    const onRejected = (payload: { reportId: string; reason: string }) => { if (payload.reportId === reportId) setVerification({ status: 'rejected', reason: payload.reason }) }
+    socket.on('report:verified', onVerified)
+    socket.on('report:rejected', onRejected)
+    return () => { socket.off('report:verified', onVerified); socket.off('report:rejected', onRejected) }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [result])
+
   async function pick(f: File) {
     const compressed = f.type.startsWith('image/') ? await imageCompression(f, { maxSizeMB: 1, maxWidthOrHeight: 1600 }) : f
     setFile(compressed)
@@ -40,48 +66,40 @@ export default function ReportForm() {
     localStorage.setItem('civicflowDraft', '1')
   }
 
-  function reportPayload() {
-    return {
+  async function submit() {
+    const payload = {
       title: title || category.replace('_', ' '),
       description,
       issueCategory: category,
       latitude: geo.position?.lat || 12.9716,
       longitude: geo.position?.lng || 77.5946
     }
-  }
-
-  async function queueOffline() {
-    await queueReport({ ...reportPayload(), file, fileName: file?.name || 'capture.jpg', fileType: file?.type || 'image/jpeg' })
-    setDone({ id: 'queued-offline', offline: true })
-    localStorage.removeItem('civicflowDraft')
-  }
-
-  async function submit() {
-    setError('')
-    setSubmitting(true)
     try {
-      if (!navigator.onLine) { await queueOffline(); return }
-      const uploaded = file ? await uploadFile(file) : null
-      const report = await api('/reports/create', { method: 'POST', body: JSON.stringify({ ...reportPayload(), mediaUrl: uploaded?.url, mediaType: uploaded?.mediaType }) })
-      setDone(report)
+      const outcome = await submitReport.mutateAsync({ payload, file })
+      setResult(outcome)
       localStorage.removeItem('civicflowDraft')
+      toast.success(outcome.offline ? t('toastQueued') : t('toastSubmitted'))
     } catch (e: any) {
-      // A thrown TypeError means fetch itself failed (DNS/offline/CORS) rather than the
-      // server responding with an error status - that's the case worth queuing for later.
-      if (e instanceof TypeError) await queueOffline()
-      else setError(e.message || 'Could not submit report - check your connection and try again.')
-    } finally {
-      setSubmitting(false)
+      toast.error(e.message || t('toastError'))
     }
   }
 
-  if (done) {
+  if (result) {
+    if (!result.offline) {
+      return (
+        <div className="card grid gap-3 p-6">
+          <h2 className="font-heading text-2xl font-black">{t('submittedTitle')}</h2>
+          <p>{t('submittedBody', { id: result.report.id })}</p>
+          {verification.status === 'verifying' && <p role="status">{t('verifying')}</p>}
+          {verification.status === 'verified' && <p role="status" className="text-civic-success">{t('verified')}</p>}
+          {verification.status === 'rejected' && <p role="alert" className="text-civic-critical">{t('rejected', { reason: verification.reason || '' })}</p>}
+        </div>
+      )
+    }
     return (
       <div className="card p-6">
-        <h2 className="font-heading text-2xl font-black">{done.offline ? 'Saved offline' : 'Report submitted'}</h2>
-        <p>{done.offline
-          ? "You're offline - this report is saved on your device and will submit automatically once you're back online."
-          : `Your report ID is ${done.id}. Your report is being verified by AI.`}</p>
+        <h2 className="font-heading text-2xl font-black">{t('offlineSavedTitle')}</h2>
+        <p>{t('offlineSavedBody')}</p>
       </div>
     )
   }
@@ -90,26 +108,25 @@ export default function ReportForm() {
     <div className="grid gap-4">
       <div className="flex gap-2" role="tablist" aria-label="Report steps">
         {[1, 2, 3, 4].map(n => (
-          <button key={n} role="tab" aria-selected={step === n} onClick={() => setStep(n)} className={`btn ${step === n ? 'btn-primary' : 'border border-slate-700'}`}>Step {n}</button>
+          <button key={n} role="tab" aria-selected={step === n} onClick={() => setStep(n)} className={`btn ${step === n ? 'btn-primary' : 'border border-slate-700'}`}>{t('step', { n })}</button>
         ))}
       </div>
       {step === 1 && (
         <section className="card grid gap-4 p-5">
-          <h2 className="font-heading text-xl font-bold">Capture Media</h2>
+          <h2 className="font-heading text-xl font-bold">{t('captureTitle')}</h2>
           <label className="btn border border-slate-700">
-            <Camera size={18} />Upload or capture
-            <input hidden type="file" accept="image/*,video/*" capture="environment" aria-label="Capture or upload photo/video of the issue" onChange={e => e.target.files?.[0] && pick(e.target.files[0])} />
+            <Camera size={18} aria-hidden="true" />{t('captureButton')}
+            <input hidden type="file" accept="image/*,video/*" capture="environment" aria-label={t('captureButton')} onChange={e => e.target.files?.[0] && pick(e.target.files[0])} />
           </label>
-          {preview && <img src={preview} className="max-h-80 rounded-lg object-cover" alt="Issue preview" />}
+          {preview && <img src={preview} className="max-h-80 rounded-lg object-cover" alt={t('capturePreviewAlt')} />}
         </section>
       )}
       {step === 2 && (
         <section className="card grid gap-4 p-5">
-          <button className="btn btn-primary" onClick={geo.capture}><MapPin size={18} />Use GPS</button>
-          <input
-            className="input"
-            placeholder="Manual address search"
-            aria-label="Search for an address if GPS is unavailable"
+          <Button onClick={geo.capture}><MapPin size={18} aria-hidden="true" className="mr-2" />{t('useGps')}</Button>
+          <Input
+            placeholder={t('manualAddress')}
+            aria-label={t('manualAddress')}
             onBlur={async e => {
               if (!e.target.value) return
               const u = `${process.env.NEXT_PUBLIC_ORS_BASE_URL}/geocode/search?text=${encodeURIComponent(e.target.value)}&api_key=${process.env.NEXT_PUBLIC_ORS_API_KEY}`
@@ -123,26 +140,28 @@ export default function ReportForm() {
       )}
       {step === 3 && (
         <section className="card grid gap-4 p-5">
-          <input className="input" placeholder="Short title" aria-label="Short title for the issue" value={title} onChange={e => setTitle(e.target.value)} />
-          <select className="input" aria-label="Issue category" value={category} onChange={e => setCategory(e.target.value)}>
-            {cats.map(c => <option key={c}>{c}</option>)}
-          </select>
-          <textarea className="input min-h-36" maxLength={500} aria-label="Describe the issue" value={description} onChange={e => setDescription(e.target.value)} placeholder="Describe the issue" />
-          <button className="btn border border-slate-700" onClick={speech.start} aria-pressed={speech.listening}>
-            <Mic size={18} />{speech.listening ? 'Listening' : 'Voice input'}
-          </button>
+          <Input placeholder={t('titlePlaceholder')} aria-label={t('titleLabel')} value={title} onChange={e => setTitle(e.target.value)} />
+          <Select value={category} onValueChange={v => setCategory(v as (typeof CATEGORIES)[number])}>
+            <SelectTrigger aria-label={t('categoryLabel')}><SelectValue /></SelectTrigger>
+            <SelectContent>
+              {CATEGORIES.map(c => <SelectItem key={c} value={c}>{t(`categories.${c}`)}</SelectItem>)}
+            </SelectContent>
+          </Select>
+          <Textarea className="min-h-36" maxLength={500} aria-label={t('descriptionLabel')} value={description} onChange={e => setDescription(e.target.value)} placeholder={t('descriptionPlaceholder')} />
+          <Button variant="outline" onClick={speech.start} aria-pressed={speech.listening}>
+            <Mic size={18} aria-hidden="true" className="mr-2" />{speech.listening ? t('listening') : t('voiceInput')}
+          </Button>
         </section>
       )}
       {step === 4 && (
         <section className="card grid gap-4 p-5">
-          <h2 className="font-heading text-xl font-bold">Review</h2>
-          <p>{category} at {geo.position?.lat?.toFixed(5)}, {geo.position?.lng?.toFixed(5)}</p>
+          <h2 className="font-heading text-xl font-bold">{t('reviewTitle')}</h2>
+          <p>{t(`categories.${category}`)} at {geo.position?.lat?.toFixed(5)}, {geo.position?.lng?.toFixed(5)}</p>
           <p>{description}</p>
-          {!isOnline && <p className="text-civic-warning" role="status">You're offline - this will be saved on your device and submitted automatically once you reconnect.</p>}
-          {error && <p className="text-civic-critical" role="alert">{error}</p>}
-          <button className="btn btn-primary" disabled={submitting} onClick={submit}>
-            <Send size={18} />{submitting ? 'Submitting...' : 'Submit for AI verification'}
-          </button>
+          {!isOnline && <p className="text-civic-warning" role="status">{t('offlineNotice')}</p>}
+          <Button disabled={submitReport.isPending} onClick={submit}>
+            <Send size={18} aria-hidden="true" className="mr-2" />{submitReport.isPending ? t('submitting') : t('submitButton')}
+          </Button>
         </section>
       )}
     </div>

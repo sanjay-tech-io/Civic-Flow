@@ -51,7 +51,7 @@ Authentication uses JWT access tokens in the `Authorization: Bearer <token>` hea
 - `GET /admin/users` lists users.
 - `PATCH /admin/users/:id/role` changes role.
 - `GET /admin/audit-logs` lists audit logs.
-- `GET /admin/system-health` checks Fastify, PostgreSQL, Redis, and AI service.
+- `GET /admin/system-health` checks Fastify, PostgreSQL, and AI service.
 - `GET /admin/departments` lists departments.
 - `POST /admin/departments` creates a department.
 - `PATCH /admin/departments/:id` updates a department.

@@ -1,10 +1,19 @@
-import { Emitter } from '@socket.io/redis-emitter'
-import type { ServerToClientEvents } from '../types/socket-events'
-import { createRedisConnection } from './redisConnection'
+import type { Server } from 'socket.io'
+import type { ClientToServerEvents, ServerToClientEvents } from '../types/socket-events'
 
-// BullMQ workers run as a separate Node process from the Fastify app (see package.json
-// "workers" scripts), so they can't call `app.io.emit(...)` directly. This publishes to the
-// same Redis pub/sub channel the app's Socket.IO Redis adapter (plugins/socket.plugin.ts)
-// subscribes to, so events reach connected clients regardless of which process raised them.
-const redis = createRedisConnection()
-export const io = new Emitter<ServerToClientEvents>(redis)
+// The AI/completion pipelines (modules/reports/ai-pipeline.service.ts,
+// modules/tasks/completion-pipeline.service.ts) run in-process now, but still need to emit
+// Socket.IO events without importing the Fastify app instance directly. socket.plugin.ts
+// calls setIo() once at startup; everything else emits through this lazy reference.
+let instance: Server<ClientToServerEvents, ServerToClientEvents> | null = null
+
+export function setIo(server: Server<ClientToServerEvents, ServerToClientEvents>) {
+  instance = server
+}
+
+export const io = {
+  to(room: string) {
+    if (!instance) throw new Error('Socket.IO not initialized')
+    return instance.to(room)
+  }
+}

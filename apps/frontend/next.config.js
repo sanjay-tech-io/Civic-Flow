@@ -1,2 +1,5 @@
-﻿const nextConfig = { reactStrictMode: true }
-module.exports = nextConfig
+﻿const createNextIntlPlugin = require('next-intl/plugin')
+const withNextIntl = createNextIntlPlugin('./i18n/request.ts')
+
+const nextConfig = { reactStrictMode: true }
+module.exports = withNextIntl(nextConfig)

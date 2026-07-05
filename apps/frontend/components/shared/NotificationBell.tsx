@@ -1,3 +1,59 @@
-﻿'use client'
-import { useEffect, useState } from 'react'; import { Bell } from 'lucide-react'; import { api } from '@/lib/api'; import { useSocket } from '@/hooks/useSocket'; import { currentUser } from '@/lib/auth'
-export default function NotificationBell(){ const user=currentUser(); const socket=useSocket(user?.id); const [items,setItems]=useState<any[]>([]); useEffect(()=>{api<any[]>('/notifications/my').then(setItems).catch(()=>{}); socket.on('notification:new',(n:any)=>setItems(x=>[n,...x])); return()=>{socket.off('notification:new')}},[]); const unread=items.filter(i=>!i.isRead).length; return <details className="relative"><summary className="btn border border-slate-700 list-none" aria-label="Notifications"><Bell size={16}/>{unread>0&&<span className="badge bg-civic-critical text-white">{unread}</span>}</summary><div className="absolute right-0 mt-2 w-80 card p-2 shadow-xl">{items.slice(0,10).map(n=><button key={n.id} onClick={()=>api(`/notifications/${n.id}/read`,{method:'PATCH'}).then(()=>setItems(x=>x.map(i=>i.id===n.id?{...i,isRead:true}:i)))} className="block w-full rounded-md p-2 text-left hover:bg-slate-800"><b>{n.title}</b><p className="text-sm text-slate-300">{n.message}</p></button>)}</div></details> }
+'use client'
+import { useEffect } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
+import { Bell } from 'lucide-react'
+import { useTranslations } from 'next-intl'
+import { useSocket } from '@/hooks/useSocket'
+import { currentUser } from '@/lib/auth'
+import { Button } from '@/components/ui/button'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { Badge } from '@/components/ui/badge'
+import { useMarkNotificationRead, useNotifications, type Notification } from '@/lib/queries/useNotifications'
+
+export default function NotificationBell() {
+  const t = useTranslations('Nav')
+  const user = currentUser()
+  const socket = useSocket(user?.id)
+  const queryClient = useQueryClient()
+  const { data: items = [] } = useNotifications()
+  const markRead = useMarkNotificationRead()
+
+  useEffect(() => {
+    const onNew = (n: Notification) => {
+      queryClient.setQueryData<Notification[]>(['notifications'], old => [n, ...(old || [])])
+    }
+    socket.on('notification:new', onNew)
+    return () => { socket.off('notification:new', onNew) }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  const unread = items.filter(i => !i.isRead).length
+
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <Button variant="outline" size="icon" className="relative min-h-11 min-w-11" aria-label={`${t('notifications')}${unread > 0 ? ` (${unread})` : ''}`}>
+          <Bell size={16} />
+          {unread > 0 && <Badge variant="destructive" className="absolute -right-2 -top-2 h-5 min-w-5 justify-center px-1">{unread}</Badge>}
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="end" className="w-80 p-2">
+        {items.length === 0 && <p className="p-3 text-sm text-slate-400">{t('notifications')}: none yet.</p>}
+        <ul className="max-h-80 overflow-y-auto">
+          {items.slice(0, 10).map(n => (
+            <li key={n.id}>
+              <button
+                onClick={() => !n.isRead && markRead.mutate(n.id)}
+                className="block w-full rounded-md p-2 text-left hover:bg-slate-800"
+                aria-label={n.title}
+              >
+                <b className={n.isRead ? 'font-normal' : ''}>{n.title}</b>
+                <p className="text-sm text-slate-300">{n.message}</p>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </PopoverContent>
+    </Popover>
+  )
+}

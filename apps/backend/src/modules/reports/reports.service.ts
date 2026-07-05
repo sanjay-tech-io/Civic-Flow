@@ -1,6 +1,8 @@
 import { prisma } from '../../db/prisma'
 import { audit } from '../../middleware/audit.middleware'
 import { io as socketEmitter } from '../../utils/socketEmitter'
+import { logger } from '../../utils/logger'
+import { runReportPipeline } from './ai-pipeline.service'
 
 export const reportInclude = { user: { select: { id:true,name:true,email:true } }, department: true, media: true, task: true }
 
@@ -8,7 +10,7 @@ export async function recordStatusChange(reportId: string, status: string, note?
   return prisma.reportStatusHistory.create({ data: { reportId, status: status as any, note } })
 }
 
-export async function createReport(userId: string, data: { title: string; description: string; voiceText?: string; issueCategory: string; latitude: number; longitude: number; mediaUrl?: string; mediaType?: 'IMAGE' | 'VIDEO' }, queues: any) {
+export async function createReport(userId: string, data: { title: string; description: string; voiceText?: string; issueCategory: string; latitude: number; longitude: number; mediaUrl?: string; mediaType?: 'IMAGE' | 'VIDEO' }) {
   const report = await prisma.report.create({
     data: {
       userId,
@@ -25,10 +27,9 @@ export async function createReport(userId: string, data: { title: string; descri
   await recordStatusChange(report.id, 'PENDING', 'Report submitted by citizen')
   await audit(userId, 'CREATE_REPORT', 'Report', report.id, data)
   socketEmitter.to('municipal-room').emit('report:created', report as any)
-  // Only the ai-verification queue is enqueued here - it orchestrates the rest of the
-  // pipeline (duplicate check -> severity/routing -> notification) so the AI service is
-  // never called synchronously in this request/response path (see workers/*.worker.ts).
-  await queues.aiVerification.add('verify-report', { reportId: report.id }, { attempts: 3, backoff: { type: 'exponential', delay: 5000 } })
+  // Runs the AI verify -> duplicate-check -> severity/routing chain in-process after the
+  // response is sent, so report submission stays fast for the citizen.
+  setImmediate(() => runReportPipeline(report.id).catch(err => logger.error('report pipeline failed', { reportId: report.id, err })))
   return report
 }
 

@@ -1,7 +1,8 @@
-// Minimal structured JSON logger shared by the Fastify app's request logs (via app.log,
-// pino) and the BullMQ worker processes (which have no Fastify instance to log through).
-// Every log line here should include reportId and/or jobId so a single report's journey
-// through ai-verification -> duplicate -> severity -> completion can be grepped as one trail.
+// Minimal structured JSON logger used outside Fastify's own request logging (app.log,
+// pino) - mainly the in-process AI pipeline modules, which run via setImmediate after the
+// triggering request has already finished. Every log line here should include reportId so a
+// single report's journey through ai-verification -> duplicate -> severity -> completion can
+// be grepped as one trail.
 type LogFields = Record<string, unknown>
 
 function write(level: 'info' | 'warn' | 'error', message: string, fields: LogFields) {

@@ -8,10 +8,9 @@ import swagger from '@fastify/swagger'
 import swaggerUi from '@fastify/swagger-ui'
 import { ZodError } from 'zod'
 import { validatorCompiler, serializerCompiler } from 'fastify-type-provider-zod'
+import { validateEnv } from './config/env'
 import jwtPlugin from './plugins/jwt.plugin'
-import redisPlugin from './plugins/redis.plugin'
 import socketPlugin from './plugins/socket.plugin'
-import bullmqPlugin from './plugins/bullmq.plugin'
 import corsPlugin from './plugins/cors.plugin'
 import rateLimitPlugin from './plugins/ratelimit.plugin'
 import { prisma } from './db/prisma'
@@ -20,11 +19,13 @@ import { reportRoutes } from './modules/reports/reports.routes'
 import { taskRoutes } from './modules/tasks/tasks.routes'
 import { workerRoutes } from './modules/workers/workers.routes'
 import { analyticsRoutes } from './modules/analytics/analytics.routes'
+import { startAnalyticsScheduler } from './modules/analytics/analytics.service'
 import { notificationRoutes } from './modules/notifications/notifications.routes'
 import { adminRoutes } from './modules/admin/admin.routes'
 import { uploadRoutes } from './modules/uploads/uploads.routes'
 
 export async function buildApp() {
+  validateEnv()
   const app = Fastify({ logger: true, genReqId: () => require('crypto').randomUUID() })
   app.setValidatorCompiler(validatorCompiler)
   app.setSerializerCompiler(serializerCompiler)
@@ -48,9 +49,7 @@ export async function buildApp() {
   await app.register(corsPlugin)
   await app.register(rateLimitPlugin)
   await app.register(jwtPlugin)
-  await app.register(redisPlugin)
   await app.register(socketPlugin)
-  await app.register(bullmqPlugin)
   await app.register(multipart, { limits: { fileSize: 10 * 1024 * 1024 } })
   await app.register(staticPlugin, { root: path.join(__dirname, '..', 'uploads'), prefix: '/uploads/' })
   await app.register(swagger, { openapi: { info: { title: 'CivicFlow AI API', version: '1.0.0' } } })
@@ -59,7 +58,6 @@ export async function buildApp() {
   app.get('/health', async () => ({
     status: 'ok',
     postgres: await prisma.$queryRaw`SELECT 1`.then(() => true).catch(() => false),
-    redis: await app.redis.ping().then((x: string) => x === 'PONG').catch(() => false),
     aiService: await fetch(process.env.AI_SERVICE_URL + '/health').then(r => r.ok).catch(() => false)
   }))
 
@@ -80,5 +78,6 @@ if (require.main === module) {
     process.on('SIGTERM', close)
     process.on('SIGINT', close)
     app.listen({ port: Number(process.env.BACKEND_PORT || 4000), host: '0.0.0.0' })
+    startAnalyticsScheduler()
   })
 }

@@ -3,11 +3,10 @@ import path from 'path'
 import type { AiCompletionResult, AiDuplicateResult, AiRelevanceResult, AiRouteResult, AiSeverityResult, AiVerifyImageResult } from '../types/ai-contract'
 import { logger } from './logger'
 
-// Shared HTTP client used only by BullMQ workers (workers/*.worker.ts) to call services/ai.
-// The AI service must never be called synchronously from an HTTP request handler - report
-// submission just enqueues a job (see reports.service.ts createReport) and this client is
-// invoked from the queue consumers instead, with its own timeout/retry independent of any
-// citizen-facing request.
+// Shared HTTP client for calling services/ai. Invoked from the report/task pipeline modules
+// (modules/reports/ai-pipeline.service.ts, modules/tasks/completion-pipeline.service.ts) via
+// setImmediate after the citizen/worker-facing HTTP response has already been sent, so a slow
+// or retried AI call never blocks that response.
 const AI_BASE = process.env.AI_SERVICE_URL || 'http://localhost:8001'
 const UPLOAD_DIR = path.join(__dirname, '..', '..', 'uploads')
 const TIMEOUT_MS = 15_000

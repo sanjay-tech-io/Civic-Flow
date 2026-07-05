@@ -1,8 +1,7 @@
-﻿import fp from 'fastify-plugin'
+import fp from 'fastify-plugin'
 import { Server } from 'socket.io'
-import { createAdapter } from '@socket.io/redis-adapter'
 import { prisma } from '../db/prisma'
-import { createRedisConnection } from '../utils/redisConnection'
+import { setIo } from '../utils/socketEmitter'
 import type { ClientToServerEvents, ServerToClientEvents } from '../types/socket-events'
 
 type TypedServer = Server<ClientToServerEvents, ServerToClientEvents>
@@ -13,13 +12,6 @@ const allowedOrigins = (process.env.FRONTEND_URL || 'http://localhost:3000').spl
 export default fp(async app => {
   const io: TypedServer = new Server(app.server, { cors: { origin: allowedOrigins, credentials: true } })
 
-  // Redis adapter lets BullMQ worker processes (which never run a Fastify/Socket.IO
-  // server of their own) publish events that this server instance then delivers to
-  // connected clients - see utils/socketEmitter.ts for the worker-side emitter.
-  const pubClient = createRedisConnection()
-  const subClient = pubClient.duplicate()
-  io.adapter(createAdapter(pubClient, subClient))
-
   io.on('connection', socket => {
     socket.on('join', (userId: string) => socket.join(userId))
     socket.on('join-municipal', () => socket.join('municipal-room'))
@@ -28,6 +20,6 @@ export default fp(async app => {
       io.to('municipal-room').emit('worker:location', data)
     })
   })
+  setIo(io)
   app.decorate('io', io)
-  app.addHook('onClose', async () => { await pubClient.quit(); await subClient.quit() })
 })

@@ -60,10 +60,13 @@ model User {
   phone          String?
   passwordHash   String?
   role           Role             @default(CITIZEN)
+  isActive       Boolean          @default(true)
   trustScore     Float            @default(0)
   rewardPoints   Int              @default(0)
   profileImage   String?
   fcmToken       String?
+  departmentId   String?
+  department     Department?      @relation(fields: [departmentId], references: [id])
   createdAt      DateTime         @default(now())
   updatedAt      DateTime         @updatedAt
   reports        Report[]
@@ -71,6 +74,24 @@ model User {
   notifications  Notification[]
   auditLogs      AuditLog[]
   workerLocation WorkerLocation?
+  refreshTokens  RefreshToken[]
+
+  @@index([departmentId])
+}
+
+model RefreshToken {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id])
+  tokenHash String    @unique
+  expiresAt DateTime
+  createdAt DateTime  @default(now())
+  // Set (not deleted) when rotated by refresh(). A token presented again after rotation is
+  // proof of reuse (theft), which findUnique alone can't distinguish from "never existed"
+  // once the row is gone - see auth.service.ts's refresh().
+  revokedAt DateTime?
+
+  @@index([userId])
 }
 
 model Report {
@@ -155,6 +176,7 @@ model Department {
   createdAt     DateTime @default(now())
   reports       Report[]
   tasks         Task[]
+  workers       User[]
 }
 
 model Notification {
