@@ -120,7 +120,7 @@ Postgres.
 | `FIREBASE_*` | backend | Firebase console → Project Settings → Service Accounts |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_CALLBACK_URL` | backend | Google Cloud Console → OAuth credentials |
 | `ORS_API_KEY`, `ORS_BASE_URL` | backend + frontend | OpenRouteService dashboard |
-| `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_SOCKET_URL`, `NEXT_PUBLIC_ORS_API_KEY`, `NEXT_PUBLIC_ORS_BASE_URL` | frontend only | Same values as above, prefixed for client-side use |
+| `VITE_API_URL`, `VITE_SOCKET_URL`, `VITE_ORS_API_KEY`, `VITE_ORS_BASE_URL` | frontend only | Same values as above, prefixed for client-side use (Phase 7 migrated the frontend off Next.js to Vite, hence `VITE_*` not `NEXT_PUBLIC_*`) |
 
 ## Backups (required if staying on local-disk storage)
 

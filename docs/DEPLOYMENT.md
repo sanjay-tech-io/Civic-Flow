@@ -1,8 +1,9 @@
 # Deploying CivicFlow (no Docker, single Linux VM)
 
-This covers taking the app from `pnpm dev`/`uvicorn --reload` on localhost to three
-long-running processes on a plain Ubuntu/Debian VM, behind nginx with TLS. No containers
-anywhere - matches how the app already runs locally (see `RUNNING.md`).
+This covers taking the app from `pnpm dev`/`uvicorn --reload` on localhost to two long-running
+processes (backend, AI service) plus a static frontend build, on a plain Ubuntu/Debian VM,
+behind nginx with TLS. No containers anywhere - matches how the app already runs locally (see
+`RUNNING.md`).
 
 ## 1. Server prerequisites
 
@@ -50,19 +51,20 @@ serving broken auth silently.
 
 ```bash
 cd apps/backend && pnpm build   # tsc -> dist/
-cd ../frontend && pnpm build    # next build
+cd ../frontend && pnpm build    # vite build -> dist/ (static files)
 ```
 
-**Does the frontend need a running Node server, or can it be a static export?** A running
-server - confirmed by checking the actual pages: the `next-intl` middleware (`middleware.ts`)
-runs on every request to resolve the locale, and the landing page (`app/[locale]/page.tsx`)
-does a server-side `fetch` to `/analytics/public` at request time. Both require the Node
-runtime. Use `next start`, not `next export`.
+**Does the frontend need a running Node server, or can it be a static export?** As of the
+Phase 7 migration off Next.js, it's a plain client-side-rendered SPA (Vite + React Router) -
+`apps/frontend/dist/` is static HTML/JS/CSS with no server-side rendering or middleware left to
+run, so nginx serves it directly (§6) with no Node process behind it at all. This is simpler
+than the old Next.js setup, which needed `next start` running continuously because its
+`next-intl` middleware and the landing page's server-side fetch both required the Node runtime.
 
-## 5. Run everything under pm2
+## 5. Run the backend + AI service under pm2
 
-The repo root has `ecosystem.config.js` defining all three processes (backend, frontend, AI
-service):
+The repo root has `ecosystem.config.js` defining the two processes that still need a running
+Node/Python process (backend, AI service) - the frontend is static files, not a pm2 app:
 
 ```bash
 cd /opt/civicflow
@@ -112,15 +114,19 @@ server {
     }
 
     location / {
-        proxy_pass http://127.0.0.1:3000;
-        proxy_http_version 1.1;
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
+        root /opt/civicflow/apps/frontend/dist;
+        try_files $uri /index.html;
     }
 }
 ```
+
+The `try_files $uri /index.html` fallback is required for a client-side-routed SPA - without
+it, a hard refresh (or a bookmarked/shared link) on a nested path like
+`/en/dashboard/citizen/reports/<id>` would hit nginx directly and 404, since no such file
+exists on disk; the fallback serves `index.html` instead and lets React Router resolve the
+route client-side. The same rule applies to any static host this gets deployed to instead of
+nginx (Netlify/Vercel/S3+CloudFront/etc. all call this "SPA fallback" or "rewrite all paths to
+index.html" - the mechanism differs per host, but every one of them needs it).
 
 ```bash
 sudo ln -s /etc/nginx/sites-available/civicflow /etc/nginx/sites-enabled/
@@ -128,9 +134,10 @@ sudo nginx -t && sudo systemctl reload nginx
 sudo certbot --nginx -d your-domain.example   # sets up TLS, auto-renewal via a systemd timer
 ```
 
-Update `apps/frontend/.env.local`'s `NEXT_PUBLIC_API_URL`/`NEXT_PUBLIC_SOCKET_URL` and
-`apps/backend/.env`'s `FRONTEND_URL` to the real `https://your-domain.example` once this is
-live, then rebuild and `pm2 restart` both.
+Update `apps/frontend/.env.local`'s `VITE_API_URL`/`VITE_SOCKET_URL` and `apps/backend/.env`'s
+`FRONTEND_URL` to the real `https://your-domain.example` once this is live, then rebuild the
+frontend (`pnpm build` - the static output just needs to exist at the `nginx` `root` path
+above, no restart needed) and `pm2 restart civicflow-backend`.
 
 The AI service (`services/ai`, port 8001) is deliberately **not** exposed through nginx -
 only the backend calls it, over `localhost`, so it has no public route at all.

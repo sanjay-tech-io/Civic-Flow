@@ -9,7 +9,13 @@ const envSchema = z.object({
   JWT_REFRESH_SECRET: z.string().min(1, 'JWT_REFRESH_SECRET is required'),
   FRONTEND_URL: z.string().min(1, 'FRONTEND_URL is required'),
   AI_SERVICE_URL: z.string().min(1, 'AI_SERVICE_URL is required'),
-  STORAGE_DRIVER: z.enum(['local', 's3']).default('local')
+  STORAGE_DRIVER: z.enum(['local', 's3', 'supabase']).default('local'),
+  // Only enforced at runtime by SupabaseAdapter's constructor when STORAGE_DRIVER=supabase -
+  // kept optional here so `local` (the default) doesn't require them, same pattern as the
+  // unconfigured-S3Adapter case.
+  SUPABASE_URL: z.string().optional(),
+  SUPABASE_SERVICE_ROLE_KEY: z.string().optional(),
+  SUPABASE_STORAGE_BUCKET: z.string().optional()
 })
 
 export function validateEnv() {

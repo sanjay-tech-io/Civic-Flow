@@ -23,6 +23,7 @@
     "@fastify/swagger": "^8.15.0",
     "@fastify/swagger-ui": "^3.0.0",
     "@prisma/client": "^5.22.0",
+    "@supabase/supabase-js": "^2.110.0",
     "bcrypt": "^5.1.1",
     "dotenv": "^16.4.5",
     "fastify": "^4.28.1",

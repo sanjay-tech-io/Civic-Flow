@@ -14,7 +14,17 @@ const RETRY_ATTEMPTS = 2
 
 const MIME_BY_EXT: Record<string, string> = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.mp4': 'video/mp4', '.webm': 'video/webm', '.mov': 'video/quicktime' }
 
-async function loadLocalFile(mediaUrl: string): Promise<Blob> {
+// Handles both local-disk paths ("/uploads/x.jpg", LocalDiskAdapter) and absolute URLs
+// (Supabase/S3-hosted media) - branching on URL shape rather than checking STORAGE_DRIVER
+// directly means this also works correctly in a mixed environment (older local-disk records
+// alongside newer externally-hosted ones), not just a hard cutover.
+async function loadMediaFile(mediaUrl: string): Promise<Blob> {
+  if (/^https?:\/\//.test(mediaUrl)) {
+    const res = await fetch(mediaUrl)
+    if (!res.ok) throw new Error(`Failed to fetch media from ${mediaUrl}: ${res.status}`)
+    const contentType = res.headers.get('content-type') || MIME_BY_EXT[path.extname(mediaUrl).toLowerCase()] || 'application/octet-stream'
+    return new Blob([await res.arrayBuffer()], { type: contentType })
+  }
   const filename = mediaUrl.replace(/^\/?uploads\//, '')
   const buffer = await readFile(path.join(UPLOAD_DIR, filename))
   return new Blob([buffer], { type: MIME_BY_EXT[path.extname(filename).toLowerCase()] || 'application/octet-stream' })
@@ -52,7 +62,7 @@ async function callAi<T>(endpoint: string, init: RequestInit, requestId?: string
 
 export async function verifyImage(mediaUrl: string, lat: number, lng: number, submittedAt: string, requestId?: string) {
   const form = new FormData()
-  form.append('image', await loadLocalFile(mediaUrl), 'image')
+  form.append('image', await loadMediaFile(mediaUrl), 'image')
   form.append('submitted_lat', String(lat))
   form.append('submitted_lng', String(lng))
   form.append('submitted_timestamp', submittedAt)
@@ -61,7 +71,7 @@ export async function verifyImage(mediaUrl: string, lat: number, lng: number, su
 
 export async function checkRelevance(mediaUrl: string, description: string, requestId?: string) {
   const form = new FormData()
-  form.append('image', await loadLocalFile(mediaUrl), 'image')
+  form.append('image', await loadMediaFile(mediaUrl), 'image')
   form.append('description', description)
   return callAi<AiRelevanceResult>('/ai/check-relevance', { method: 'POST', body: form }, requestId)
 }
@@ -72,7 +82,7 @@ export async function checkDuplicate(reportId: string, lat: number, lng: number,
   form.append('latitude', String(lat))
   form.append('longitude', String(lng))
   form.append('description', description)
-  form.append('image', await loadLocalFile(mediaUrl), 'image')
+  form.append('image', await loadMediaFile(mediaUrl), 'image')
   return callAi<AiDuplicateResult>('/ai/check-duplicate', { method: 'POST', body: form }, requestId)
 }
 
@@ -86,8 +96,8 @@ export async function routeDepartment(payload: { issue_category: string; severit
 
 export async function validateCompletion(payload: { beforeImageUrl: string; afterImageUrl: string; taskLat: number; taskLng: number; workerLat: number; workerLng: number; issueCategory: string }, requestId?: string) {
   const form = new FormData()
-  form.append('before_image', await loadLocalFile(payload.beforeImageUrl), 'before')
-  form.append('after_image', await loadLocalFile(payload.afterImageUrl), 'after')
+  form.append('before_image', await loadMediaFile(payload.beforeImageUrl), 'before')
+  form.append('after_image', await loadMediaFile(payload.afterImageUrl), 'after')
   form.append('task_lat', String(payload.taskLat))
   form.append('task_lng', String(payload.taskLng))
   form.append('worker_lat', String(payload.workerLat))

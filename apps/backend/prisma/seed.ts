@@ -1,7 +1,57 @@
+import { Readable } from 'stream'
+import { deflateSync } from 'zlib'
 import { PrismaClient } from '@prisma/client'
 import { hashPassword } from '../src/utils/hash'
+import { storage } from '../src/storage'
 
 const prisma = new PrismaClient()
+
+// A hand-crafted "valid JPEG" with no actual SOF/SOS image data passes magic-byte sniffing but
+// browsers refuse to decode/render it (confirmed: HTTP 200, naturalWidth 0) - a real, small,
+// genuinely decodable image is needed instead. PNG is easy to construct by hand (same technique
+// used for the Phase 3 PWA icons): IHDR + one zlib-deflated IDAT scanline + IEND, each chunk
+// framed with a CRC32. This produces an actual solid-color square that renders correctly.
+function crc32(buf: Buffer): number {
+  let crc = ~0
+  for (const byte of buf) {
+    crc ^= byte
+    for (let i = 0; i < 8; i++) crc = (crc >>> 1) ^ (0xedb88320 & -(crc & 1))
+  }
+  return ~crc >>> 0
+}
+
+function pngChunk(type: string, data: Buffer): Buffer {
+  const length = Buffer.alloc(4)
+  length.writeUInt32BE(data.length)
+  const typeAndData = Buffer.concat([Buffer.from(type, 'ascii'), data])
+  const crc = Buffer.alloc(4)
+  crc.writeUInt32BE(crc32(typeAndData))
+  return Buffer.concat([length, typeAndData, crc])
+}
+
+function makePlaceholderPng(size = 32): Buffer {
+  const ihdr = Buffer.alloc(13)
+  ihdr.writeUInt32BE(size, 0)
+  ihdr.writeUInt32BE(size, 4)
+  ihdr.writeUInt8(8, 8)   // bit depth
+  ihdr.writeUInt8(2, 9)   // color type: truecolor (RGB)
+  // remaining bytes (compression, filter, interlace) default to 0
+
+  // civic.accent teal (#0D9488) - one filter-type byte (0 = none) + 3 RGB bytes per pixel, per row
+  const row = Buffer.concat([Buffer.from([0]), Buffer.from(Array(size).fill([0x0d, 0x94, 0x88]).flat())])
+  const raw = Buffer.concat(Array(size).fill(row))
+  const idat = deflateSync(raw)
+
+  const signature = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+  return Buffer.concat([signature, pngChunk('IHDR', ihdr), pngChunk('IDAT', idat), pngChunk('IEND', Buffer.alloc(0))])
+}
+
+const PLACEHOLDER_PNG = makePlaceholderPng()
+
+async function uploadPlaceholder(filename: string) {
+  const { url } = await storage.save({ stream: Readable.from(PLACEHOLDER_PNG), filename: filename.replace(/\.jpg$/, '.png'), mimetype: 'image/png' })
+  return url
+}
 
 // Coimbatore city center - all seeded reports jitter around here so the map/heatmap demo
 // screens have a realistic, clustered look instead of scattered random points.
@@ -71,6 +121,11 @@ async function seedReportsAndActivity(ctx: Awaited<ReturnType<typeof seedDepartm
     return
   }
 
+  const [beforePlaceholderUrl, afterPlaceholderUrl] = await Promise.all([
+    uploadPlaceholder('seed-placeholder.jpg'),
+    uploadPlaceholder('seed-placeholder-after.jpg')
+  ])
+
   const { officers, workers, departments, citizens } = ctx
   const { road, water, electricity, sanitation } = departments
 
@@ -103,7 +158,7 @@ async function seedReportsAndActivity(ctx: Awaited<ReturnType<typeof seedDepartm
         ...coords(),
         ...(opts.createdAt && { createdAt: opts.createdAt }),
         ...(opts.updatedAt && { updatedAt: opts.updatedAt }),
-        media: { create: [{ mediaType: 'IMAGE', mediaUrl: '/uploads/seed-placeholder.jpg' }] }
+        media: { create: [{ mediaType: 'IMAGE', mediaUrl: beforePlaceholderUrl }] }
       }
     })
     await prisma.aiLog.create({
@@ -144,7 +199,7 @@ async function seedReportsAndActivity(ctx: Awaited<ReturnType<typeof seedDepartm
     const submittedAt = new Date(Date.now() - (2 + Math.random() * 24) * 3_600_000)
     const report = await createReport(t, 'IN_PROGRESS', { createdAt: submittedAt, updatedAt: submittedAt })
     const worker = workers[i % workers.length]
-    await prisma.task.create({ data: { reportId: report.id, workerId: worker.id, departmentId: t.department.id, status: 'IN_PROGRESS', beforeImageUrl: '/uploads/seed-placeholder.jpg' } })
+    await prisma.task.create({ data: { reportId: report.id, workerId: worker.id, departmentId: t.department.id, status: 'IN_PROGRESS', beforeImageUrl: beforePlaceholderUrl } })
     await prisma.reportStatusHistory.create({ data: { reportId: report.id, status: 'IN_PROGRESS', note: `Auto-dispatched to worker ${worker.id}` } })
   }
   for (let i = 0; i < 5; i++) {
@@ -157,7 +212,7 @@ async function seedReportsAndActivity(ctx: Awaited<ReturnType<typeof seedDepartm
     await prisma.task.create({
       data: {
         reportId: report.id, workerId: worker.id, departmentId: t.department.id, status: 'COMPLETED',
-        beforeImageUrl: '/uploads/seed-placeholder.jpg', afterImageUrl: '/uploads/seed-placeholder-after.jpg',
+        beforeImageUrl: beforePlaceholderUrl, afterImageUrl: afterPlaceholderUrl,
         completedAt: resolvedAt, aiCompletionScore: 85 + Math.round(Math.random() * 10)
       }
     })
